@@ -1,4 +1,4 @@
-"""MyStockBot Phase 2 dashboard — research only, no order execution."""
+"""MyStockBot Phase 3 dashboard — research only, no order execution."""
 from __future__ import annotations
 
 from datetime import datetime, timezone
@@ -11,6 +11,11 @@ import streamlit as st
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT))
 
+from src.analysis.report import (  # noqa: E402
+    analysis_series,
+    analyze_symbol,
+    format_value,
+)
 from src.config import get_watchlist, load_config  # noqa: E402
 from src.logging_utils import get_logger  # noqa: E402
 from src import storage  # noqa: E402
@@ -18,7 +23,7 @@ from src.validation import freshness_label, is_stale, make_no_trade  # noqa: E40
 from src.marketdata.service import fetch_and_store  # noqa: E402
 from src.marketdata.stooq import StooqProvider  # noqa: E402
 
-st.set_page_config(page_title="MyStockBot — Phase 2", layout="wide")
+st.set_page_config(page_title="MyStockBot — Phase 3", layout="wide")
 
 try:
     cfg = load_config(ROOT / "config.yaml")
@@ -38,7 +43,7 @@ for w in get_watchlist(cfg):
     if (w["symbol"], w["exchange"]) not in existing:
         storage.add_watch(w["symbol"], w["exchange"], db_path)
 
-st.title("MyStockBot — Analysis Report (Phase 2)")
+st.title("MyStockBot — Analysis Report (Phase 3)")
 st.caption("Decision support only. No live orders. All trades manual via Groww. "
            "Market data: Stooq daily, delayed, unofficial — not exchange real-time.")
 
@@ -89,6 +94,17 @@ provider_name = data_cfg.get("provider", "stooq")
 frequency = data_cfg.get("default_frequency", "1d")
 ttl = int(data_cfg.get("freshness_ttl_minutes", 1440))
 lookback = int(data_cfg.get("lookback_days", 180))
+a_cfg = cfg.get("analysis", {})
+A_PARAMS = {
+    "sma_short": int(a_cfg.get("sma_short", 20)),
+    "sma_long": int(a_cfg.get("sma_long", 50)),
+    "rsi_period": int(a_cfg.get("rsi_period", 14)),
+    "macd_fast": int(a_cfg.get("macd_fast", 12)),
+    "macd_slow": int(a_cfg.get("macd_slow", 26)),
+    "macd_signal": int(a_cfg.get("macd_signal", 9)),
+    "atr_period": int(a_cfg.get("atr_period", 14)),
+    "volume_window": int(a_cfg.get("volume_window", 20)),
+}
 
 if watch:
     options = [f"{w['symbol']} ({w['exchange']})" for w in watch]
@@ -174,16 +190,93 @@ if sel_symbol:
 
 st.divider()
 
-# Recommendations (Phase 2: still always NO-TRADE)
+# ---- Phase 3: Technical analysis (descriptive only, still NO-TRADE) ----
+st.subheader("Technical Analysis — descriptive, not a trading signal")
+st.caption(
+    f"SMA{A_PARAMS['sma_short']}/SMA{A_PARAMS['sma_long']} · RSI{A_PARAMS['rsi_period']} · "
+    f"MACD{A_PARAMS['macd_fast']},{A_PARAMS['macd_slow']},{A_PARAMS['macd_signal']} · "
+    f"ATR{A_PARAMS['atr_period']} · Volume vs prior {A_PARAMS['volume_window']}-bar average. "
+    "Values appear only after enough valid bars; nothing is fabricated."
+)
+if sel_symbol:
+    try:
+        rep = analyze_symbol(
+            sel_symbol, sel_exchange, source, frequency, db_path, ttl, **A_PARAMS
+        )
+    except Exception as e:
+        st.error(f"Analysis failed safely: {e}")
+        logger.warning(f"Analysis exception {sel_symbol}: {e}")
+        rep = None
+    if rep is not None:
+        st.write(f"**Trend:** {rep.trend}")
+        st.write(f"**Momentum:** {rep.momentum}")
+        k1, k2, k3, k4 = st.columns(4)
+        k1.metric("Close", format_value(rep.latest_close))
+        k1.caption(f"SMA{A_PARAMS['sma_short']}: {format_value(rep.sma_short, need='warming up')}")
+        k2.metric(f"SMA{A_PARAMS['sma_long']}", format_value(rep.sma_long, need="warming up"))
+        k2.caption(f"RSI{A_PARAMS['rsi_period']}: {format_value(rep.rsi, digits=1, need='warming up')}")
+        k3.metric("MACD", format_value(rep.macd, digits=3, need="warming up"))
+        k3.caption(f"Signal: {format_value(rep.macd_signal, digits=3, need='warming up')}")
+        k4.metric("ATR", format_value(rep.atr, need="warming up"))
+        vr = f"{rep.volume_ratio:.2f}x" if rep.volume_ratio is not None else "n/a (warming up)"
+        k4.caption(f"Volume vs avg: {vr}")
+        st.caption(f"Data: {rep.data_source} · {rep.data_freshness} · "
+                   f"{rep.bar_count} bar(s) · {rep.disclaimer}")
+        for wmsg in rep.warnings:
+            st.warning(wmsg)
+        series = analysis_series(
+            storage.get_bars(sel_symbol, sel_exchange, source, frequency,
+                             limit=400, db_path=db_path), **A_PARAMS
+        )
+        if series:
+            xs = list(series["timestamps"].astype(str))
+            fig_p = go.Figure()
+            fig_p.add_trace(go.Scatter(x=xs, y=list(series["close"]), mode="lines", name="Close"))
+            fig_p.add_trace(go.Scatter(x=xs, y=list(series["sma_short"]), mode="lines",
+                                       name=f"SMA{A_PARAMS['sma_short']}"))
+            fig_p.add_trace(go.Scatter(x=xs, y=list(series["sma_long"]), mode="lines",
+                                       name=f"SMA{A_PARAMS['sma_long']}"))
+            fig_p.update_layout(title=f"{sel_symbol} — Price + moving averages",
+                                xaxis_title="Date", yaxis_title="Price (INR)",
+                                height=340, margin=dict(l=10, r=10, t=40, b=10))
+            st.plotly_chart(fig_p, use_container_width=True)
+            fig_r = go.Figure()
+            fig_r.add_trace(go.Scatter(x=xs, y=list(series["rsi"]), mode="lines", name="RSI"))
+            fig_r.add_hline(y=70, line_dash="dash", annotation_text="70")
+            fig_r.add_hline(y=30, line_dash="dash", annotation_text="30")
+            fig_r.update_layout(title=f"RSI{A_PARAMS['rsi_period']}", yaxis_range=[0, 100],
+                                xaxis_title="Date", height=240,
+                                margin=dict(l=10, r=10, t=40, b=10))
+            st.plotly_chart(fig_r, use_container_width=True)
+            fig_m = go.Figure()
+            fig_m.add_trace(go.Scatter(x=xs, y=list(series["macd"]), mode="lines", name="MACD"))
+            fig_m.add_trace(go.Scatter(x=xs, y=list(series["macd_signal"]), mode="lines", name="Signal"))
+            fig_m.add_trace(go.Bar(x=xs, y=list(series["macd_hist"]), name="Histogram"))
+            fig_m.update_layout(title="MACD", xaxis_title="Date",
+                                height=260, margin=dict(l=10, r=10, t=40, b=10))
+            st.plotly_chart(fig_m, use_container_width=True)
+            fig_v = go.Figure()
+            fig_v.add_trace(go.Bar(x=xs, y=list(series["volume"]), name="Volume"))
+            fig_v.add_trace(go.Scatter(x=xs, y=list(series["vol_avg"]), mode="lines",
+                                       name=f"Prior {A_PARAMS['volume_window']}-bar avg"))
+            fig_v.update_layout(title="Volume vs historical average", xaxis_title="Date",
+                                height=240, margin=dict(l=10, r=10, t=40, b=10))
+            st.plotly_chart(fig_v, use_container_width=True)
+else:
+    st.info("Add a watchlist symbol to run technical analysis.")
+
+st.divider()
+
+# Recommendations (Phase 3: still always NO-TRADE)
 st.subheader("Recommendations — placeholder (still NO-TRADE)")
-st.warning("Phase 2 adds data ingestion only. No strategy engine yet — all signals NO-TRADE.")
+st.warning("Analysis is descriptive research only — no strategy engine yet. All signals NO-TRADE.")
 for w in watch:
     rep = make_no_trade(
         instrument=w["symbol"],
         exchange=w["exchange"],
         strategy=cfg["strategy"]["name"],
         strategy_version=cfg["strategy"]["version"],
-        reason="Phase 2: data ingestion available; strategy engine lands in Phase 3.",
+        reason="Phase 3: indicators available for research; strategy engine not yet implemented.",
         data_source=provider_name,
     )
     with st.expander(f"{rep.instrument} ({rep.exchange}) — {rep.signal}"):
