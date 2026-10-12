@@ -22,9 +22,13 @@ risk:
   default_capital: 500000.0    # INR, paper default
 
 data:
-  freshness_ttl_minutes: 30
-  default_source: "not-configured"
+  provider: "stooq"
+  freshness_ttl_minutes: 1440
+  default_source: "stooq"
   default_frequency: "1d"
+  stooq_base_url: "https://stooq.com/q/d/l/"
+  timeout_seconds: 15
+  lookback_days: 180
 
 strategy:
   name: "placeholder-no-trade"

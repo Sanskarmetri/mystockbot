@@ -41,6 +41,22 @@ CREATE TABLE IF NOT EXISTS app_logs (
     message TEXT NOT NULL,
     created_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS market_bars (
+    symbol TEXT NOT NULL,
+    exchange TEXT NOT NULL,
+    timestamp TEXT NOT NULL,
+    open REAL NOT NULL,
+    high REAL NOT NULL,
+    low REAL NOT NULL,
+    close REAL NOT NULL,
+    volume INTEGER NOT NULL,
+    source TEXT NOT NULL,
+    frequency TEXT NOT NULL,
+    retrieved_at TEXT NOT NULL,
+    PRIMARY KEY (symbol, exchange, source, frequency, timestamp)
+);
+CREATE INDEX IF NOT EXISTS idx_bars_sym_time
+    ON market_bars(symbol, exchange, frequency, timestamp);
 """
 
 
@@ -151,3 +167,95 @@ def log_event(level: str, message: str, db_path: str | Path = "data/mystockbot.d
             (level.upper(), message, _now_iso()),
         )
         conn.commit()
+
+
+# Market bars (Phase 2: validated OHLCV observations, deduped by PK)
+def _bar_to_row(bar: Any) -> tuple:
+    if hasattr(bar, "model_dump"):
+        d = bar.model_dump(mode="json")
+        ts = d["timestamp"] if isinstance(d["timestamp"], str) else str(d["timestamp"])
+        return (
+            str(d["symbol"]).upper(), str(d["exchange"]),
+            ts, float(d["open"]), float(d["high"]), float(d["low"]),
+            float(d["close"]), int(d["volume"]),
+            str(d["source"]), str(d.get("frequency", "1d")), _now_iso(),
+        )
+    if isinstance(bar, dict):
+        ts = bar["timestamp"] if isinstance(bar["timestamp"], str) else str(bar["timestamp"])
+        return (
+            str(bar["symbol"]).upper(), str(bar["exchange"]),
+            ts, float(bar["open"]), float(bar["high"]), float(bar["low"]),
+            float(bar["close"]), int(bar["volume"]),
+            str(bar["source"]), str(bar.get("frequency", "1d")), _now_iso(),
+        )
+    raise ValueError(f"unsupported bar type: {type(bar)}")
+
+
+def save_bars(bars: list[Any], db_path: str | Path = "data/mystockbot.db") -> int:
+    """Insert bars with INSERT OR IGNORE (PK dedupes). Returns new-row count."""
+    if not bars:
+        return 0
+    init_db(db_path)
+    rows = [_bar_to_row(b) for b in bars]
+    with _connect(db_path) as conn:
+        before = conn.execute("SELECT COUNT(*) AS n FROM market_bars").fetchone()["n"]
+        conn.executemany(
+            """INSERT OR IGNORE INTO market_bars
+               (symbol, exchange, timestamp, open, high, low, close, volume,
+                source, frequency, retrieved_at)
+               VALUES (?,?,?,?,?,?,?,?,?,?,?)""",
+            rows,
+        )
+        conn.commit()
+        after = conn.execute("SELECT COUNT(*) AS n FROM market_bars").fetchone()["n"]
+    return int(after - before)
+
+
+def get_bars(
+    symbol: str,
+    exchange: str = "NSE",
+    source: str | None = None,
+    frequency: str = "1d",
+    limit: int = 365,
+    db_path: str | Path = "data/mystockbot.db",
+) -> list[dict[str, Any]]:
+    init_db(db_path)
+    q = ("SELECT symbol, exchange, timestamp, open, high, low, close, volume,"
+         " source, frequency, retrieved_at FROM market_bars"
+         " WHERE symbol=? AND exchange=? AND frequency=?")
+    args: list[Any] = [symbol.strip().upper(), exchange, frequency]
+    if source:
+        q += " AND source=?"
+        args.append(source)
+    q += " ORDER BY timestamp ASC LIMIT ?"
+    args.append(limit)
+    with _connect(db_path) as conn:
+        rows = conn.execute(q, args).fetchall()
+    return [dict(r) for r in rows]
+
+
+def get_latest_bar(
+    symbol: str,
+    exchange: str = "NSE",
+    source: str | None = None,
+    frequency: str = "1d",
+    db_path: str | Path = "data/mystockbot.db",
+) -> dict[str, Any] | None:
+    init_db(db_path)
+    q = ("SELECT symbol, exchange, timestamp, open, high, low, close, volume,"
+         " source, frequency, retrieved_at FROM market_bars"
+         " WHERE symbol=? AND exchange=? AND frequency=?")
+    args: list[Any] = [symbol.strip().upper(), exchange, frequency]
+    if source:
+        q += " AND source=?"
+        args.append(source)
+    q += " ORDER BY timestamp DESC LIMIT 1"
+    with _connect(db_path) as conn:
+        row = conn.execute(q, args).fetchone()
+    return dict(row) if row else None
+
+
+def count_bars(db_path: str | Path = "data/mystockbot.db") -> int:
+    init_db(db_path)
+    with _connect(db_path) as conn:
+        return int(conn.execute("SELECT COUNT(*) AS n FROM market_bars").fetchone()["n"])
