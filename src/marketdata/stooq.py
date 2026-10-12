@@ -11,6 +11,10 @@ LIMITATIONS (must stay in sync with README):
 - Gaps, corporate-action adjustments, and coverage quirks are possible.
 - Rate limits apply; hammering the endpoint will be throttled.
 - Personal research use; verify Stooq terms before any redistribution.
+- OBSERVED 2026-10-13: stooq.com answers plain-HTTP clients with a
+  JavaScript bot-check HTML page (HTTP 200, text/html) instead of CSV.
+  The provider reports this as an explicit blocked error; HTML is never
+  parsed as prices. See README "Provider status".
 """
 from __future__ import annotations
 
@@ -22,7 +26,9 @@ import requests
 
 from src.validation import PriceBar
 from src.marketdata.base import ProviderResult
+from src.marketdata import http as http_err
 from src.marketdata.errors import (
+    BlockedError,
     EmptyResponseError,
     NetworkError,
     ProviderError,
@@ -92,19 +98,29 @@ class StooqProvider:
                 headers={"User-Agent": "MyStockBot-research/0.2"},
             )
         except requests.RequestException as e:
-            result.errors.append(f"network error fetching {sym}: {e}")
+            result.errors.append(http_err.network_error(self.name, sym, e))
             return result
 
         if resp.status_code == 429:
-            result.errors.append(f"rate limited by {self.name} (HTTP 429) for {sym}")
+            result.errors.append(http_err.rate_limit_error(self.name, sym))
+            return result
+        if 500 <= resp.status_code < 600:
+            result.errors.append(http_err.server_error(self.name, sym, resp.status_code))
             return result
         if resp.status_code != 200:
-            result.errors.append(f"{self.name} HTTP {resp.status_code} for {sym}")
+            result.errors.append(http_err.http_error(self.name, sym, resp.status_code))
             return result
 
         text = resp.text or ""
+        if not text.strip():
+            result.errors.append(http_err.empty_error(self.name, sym))
+            return result
+        if http_err.looks_like_blocked_page(text):
+            result.errors.append(http_err.blocked_error(self.name, sym))
+            return result
         if "Exceeded the daily hits limit" in text:
-            result.errors.append(f"rate limited by {self.name} (daily hits limit)")
+            result.errors.append(
+                http_err.rate_limit_error(self.name, sym, "daily hits limit"))
             return result
         return self.parse_csv(text, sym, exchange, frequency, result)
 
@@ -189,5 +205,6 @@ __all__ = [
     "RateLimitError",
     "SymbolNotFoundError",
     "EmptyResponseError",
+    "BlockedError",
     "to_stooq_symbol",
 ]

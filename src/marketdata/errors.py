@@ -20,3 +20,7 @@ class SymbolNotFoundError(ProviderError):
 
 class EmptyResponseError(ProviderError):
     pass
+
+
+class BlockedError(ProviderError):
+    """Server returned a bot-check/HTML page instead of data (HTTP 200)."""

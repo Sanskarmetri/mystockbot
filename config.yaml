@@ -26,9 +26,9 @@ risk:
   atr_stop_mult: 2.0
 
 data:
-  provider: "stooq"
+  provider: "yahoo"  # verified reachable 2026-10-13; "stooq" kept selectable
   freshness_ttl_minutes: 1440
-  default_source: "stooq"
+  default_source: "yahoo"
   default_frequency: "1d"
   stooq_base_url: "https://stooq.com/q/d/l/"
   timeout_seconds: 15

@@ -31,6 +31,8 @@ Config: `config.yaml`. DB: `data/mystockbot.db`. Logs: `logs/mystockbot.log`.
   + `save_signal_deduped` (identical re-evaluations stored once)
 - `src/marketdata/base.py` — `MarketDataProvider` protocol + `ProviderResult`
 - `src/marketdata/stooq.py` — Stooq free daily CSV provider (read-only)
+- `src/marketdata/yahoo.py` — Yahoo chart-API provider (read-only, verified 2026-10-13)
+- `src/marketdata/http.py` — shared HTTP error classification (blocked/empty/rate-limit/server/network)
 - `src/marketdata/service.py` — fetch-and-store orchestration (no strategy logic)
 - `src/analysis/indicators.py` — deterministic SMA/RSI/MACD/ATR/volume math (pandas/numpy)
 - `src/analysis/report.py` — typed `AnalysisReport`, freshness + warnings (no Streamlit)
@@ -107,29 +109,50 @@ strategy:
     exit_rsi_floor: 30.0
 ```
 
-## Provider: Stooq free daily CSV
+## Provider status (verified 2026-10-13, this machine)
 
-- Endpoint: `https://stooq.com/q/d/l/?s=<symbol>.in&i=d`, no API key.
-- Selected because: no key/signup/cost, daily history for NSE India names,
-  plain CSV over HTTPS, implementable with existing deps (`requests`+`pandas`
-  already present). No new dependency added in Phase 2.
-- Symbol mapping: NSE `RELIANCE` → `reliance.in` (lowercase + `.in`).
-  BSE uses the same mapping best-effort with an explicit warning.
-- Evaluated alternatives:
-  - Yahoo Finance / yfinance: broader coverage + intraday, but aggressive
-    rate limits, unofficial scraping, extra dependency, ToS uncertainty.
-  - NSE official site API: no stable public contract, cookie-gated, bot
-    blocking; unsuitable without reverse-engineering + ToS review.
-  - Groww Trade API: official and authoritative, but requires account +
-    API key/auth; explicitly out of scope until Phase 7. No auth added here.
+Default provider: **`yahoo`** — verified end-to-end the same day
+(63 real RELIANCE NSE daily bars fetched, validated, and stored; latest
+2026-10-09 session). `stooq` remains selectable via config.
+
+### Root cause of the Stooq failure
+
+`https://stooq.com/q/d/l/?s=reliance.in&i=d` returns **HTTP 200 with
+`Content-Type: text/html`** — a ~800-byte JavaScript bot-check page
+("This site requires JavaScript to verify your browser") instead of CSV.
+So this is neither a network outage nor rate limiting: the edge blocks
+plain-HTTP clients. The provider now reports an explicit
+`provider blocked … bot-check/HTML page` error; HTML is never parsed as
+prices and no records are created. No bypass was attempted and none will
+be — bot protection is respected.
+
+### Alternatives evaluated
+
+| Source | Coverage | Auth | Cost | Verdict |
+|---|---|---|---|---|
+| Yahoo chart API (`query1…/v8/finance/chart/RELIANCE.NS`) | NSE (`.NS`) + BSE (`.BO`), daily OHLCV, Asia/Kolkata sessions | None | Free, unofficial, no SLA; rate limits (429) when polled hard; personal research only, no redistribution | **Adopted** (verified live). Raw unadjusted prices; null bars skipped with warnings |
+| Stooq CSV | NSE `.in`, daily | None | Free, unofficial | Blocked by JS challenge here; kept as fallback option |
+| NSE/BSE official EOD (bhavcopy files) | Authoritative | None | Free | Per-day files, cookie-gated + similarly bot-guarded; history assembly burden — future fallback, not implemented |
+| Groww Trade API | Official broker data | Account + API key | Per Groww terms | Out of scope until Phase 7; no credentials introduced |
+| Key-based vendors (Alpha Vantage et al.) | Varies | Signup + key | Tight free tiers | Not introduced — would need credentials first, reported here instead |
+
+Yahoo mapping: NSE `RELIANCE` → `RELIANCE.NS`, BSE → `.BO`. Requested
+history maps onto Yahoo's range grid (5d/1mo/3mo/6mo/1y/2y/5y).
+Timestamps are exchange instants stored as UTC. Yahoo null placeholders
+(e.g. trailing non-session rows) are skipped with warnings, never filled.
 
 ### Data limitations (read before trusting any chart)
 
 - Unofficial, delayed end-of-day data — NOT exchange-authoritative real-time.
-- Daily frequency only; timestamps are trading dates stored as midnight UTC.
+- Daily frequency only; Stooq dates are trading days at midnight UTC, Yahoo
+  instants are stored as UTC.
+- Yahoo prices are RAW (unadjusted for splits/dividends); Stooq adjustments
+  are whatever Stooq reports. No adjustment logic in this project.
 - Gaps, late corrections, adjustment quirks, and missing symbols are possible.
-- Empty/unknown-symbol responses surface as errors; malformed rows are
-  skipped with warnings. Missing observations are NEVER filled or fabricated.
+- Blocked/empty/malformed responses surface as explicit errors
+  (`provider blocked…`, `empty response…`, `rate limited…`,
+  `server error…`, `network error…`); malformed rows are skipped with
+  warnings. Missing observations are NEVER filled or fabricated.
 - Duplicate `(symbol, exchange, source, frequency, timestamp)` rows are
   ignored by SQLite primary key.
 - Freshness TTL default 1440 min (24 h) suits EOD data; anything older shows
@@ -139,16 +162,30 @@ strategy:
 
 ```yaml
 data:
-  provider: "stooq"
+  provider: "yahoo"  # or "stooq"; unknown names are rejected, never defaulted silently
   freshness_ttl_minutes: 1440
-  default_source: "stooq"
+  default_source: "yahoo"
   default_frequency: "1d"
   stooq_base_url: "https://stooq.com/q/d/l/"
   timeout_seconds: 15
   lookback_days: 180
 ```
 
-Env overrides: `MYSTOCKBOT_CAPITAL`, `MYSTOCKBOT_DB`.
+`default_source` should match `provider` so stored rows are found by the
+dashboard/analysis queries. Env overrides: `MYSTOCKBOT_CAPITAL`, `MYSTOCKBOT_DB`.
+
+### How to verify a real fetch
+
+1. Dashboard: select an instrument → Fetch history → expect
+   "Fetched N valid bar(s), saved M new", no errors, charts populated.
+   A blocked provider shows `provider blocked…` and stores nothing.
+2. CLI (single polite request, no loop):
+   `python -c "from src.marketdata import get_provider; ..."` via
+   `fetch_and_store('RELIANCE','NSE','1d',get_provider('yahoo',cfg['data']),db,90)`
+   then `count_bars()` grows only by validated rows.
+3. Success = validated `PriceBar` rows in `market_bars`; anything else
+   (HTML/empty/timeout) must appear under errors with zero new rows.
+   Do not claim fetching works unless step 1 or 2 shows stored bars.
 
 ## Technical analysis (`src/analysis/`)
 
@@ -179,8 +216,9 @@ Required history for a full report: 50+ daily bars recommended
   not backtested strategies and imply nothing about future returns.
 - Weekends/holidays create expected gaps; a >5-day break raises a warning
   and indicators span it unadjusted (no calendar alignment).
-- Corporate actions (splits/bonus) are whatever Stooq reports; no adjustment
-  logic in Phase 3.
+- Corporate actions (splits/bonus/dividends): Yahoo prices are raw and
+  unadjusted, Stooq values are whatever Stooq reports; no adjustment logic
+  exists, so action dates can appear as artificial gaps.
 - Thin/zero-volume histories yield no volume ratio rather than a guess.
 - Stale observations are analyzed but flagged; freshness TTL (default 24 h)
   suits EOD data, not intraday use.
@@ -227,6 +265,12 @@ New Phase 4 tests (deterministic synthetic data, offline):
   blocks, invalid config/portfolio rejection, YAML config loading
 - `test_strategy_storage.py` — repeat-evaluation dedupe, new-data inserts,
   offline engine end-to-end incl. app-config path
+
+Provider-hardening tests (all responses mocked, offline):
+- `test_marketdata_provider_errors.py` — valid CSV/JSON, HTML page, JS
+  bot-check page, empty body, HTTP 429/5xx, timeouts, malformed payloads,
+  symbol mapping, range grid, provider factory; asserts zero bars on every
+  invalid response
 
 ## Safety
 

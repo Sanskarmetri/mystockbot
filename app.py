@@ -23,7 +23,7 @@ from src import storage  # noqa: E402
 from src.strategy.models import Position  # noqa: E402
 from src.validation import freshness_label, is_stale  # noqa: E402
 from src.marketdata.service import fetch_and_store  # noqa: E402
-from src.marketdata.stooq import StooqProvider  # noqa: E402
+from src.marketdata import get_provider  # noqa: E402
 
 st.set_page_config(page_title="MyStockBot — Phase 4", layout="wide")
 
@@ -47,7 +47,7 @@ for w in get_watchlist(cfg):
 
 st.title("MyStockBot — Analysis Report (Phase 4)")
 st.caption("Decision support only. No live orders. All trades manual via Groww. "
-           "Market data: Stooq daily, delayed, unofficial — not exchange real-time.")
+           "Market data: free, delayed, unofficial — not exchange real-time.")
 
 col1, col2, col3 = st.columns(3)
 with col1:
@@ -85,17 +85,20 @@ with st.form("add_watch"):
 
 st.divider()
 
-# ---- Phase 2: Market data ----
-st.subheader("Market Data — Stooq daily (delayed, research-only)")
-st.info(
-    "Free Stooq end-of-day CSV. Unofficial and delayed; gaps possible. "
-    "Missing rows are never filled or fabricated. Verify before any decision."
-)
-
-provider_name = data_cfg.get("provider", "stooq")
+provider_name = data_cfg.get("provider", "yahoo")
 frequency = data_cfg.get("default_frequency", "1d")
 ttl = int(data_cfg.get("freshness_ttl_minutes", 1440))
 lookback = int(data_cfg.get("lookback_days", 180))
+
+# ---- Market data (provider from config; delayed, research-only) ----
+st.subheader(f"Market Data — {provider_name} daily (delayed, research-only)")
+st.info(
+    "Free, unofficial end-of-day data — delayed; gaps possible. "
+    "Blocked/empty/malformed responses surface as explicit errors and never "
+    "become price records. Missing rows are never filled. Verify before any decision. "
+    "See README 'Provider status' for the current provider situation."
+)
+
 a_cfg = cfg.get("analysis", {})
 A_PARAMS = {
     "sma_short": int(a_cfg.get("sma_short", 20)),
@@ -123,27 +126,29 @@ with c2:
     st.caption(f"Provider={provider_name} · Frequency={frequency} · Lookback≈{lookback}d · TTL={ttl} min")
 
 if fetch_clicked and sel_symbol:
-    prov = StooqProvider(
-        base_url=data_cfg.get("stooq_base_url", "https://stooq.com/q/d/l/"),
-        timeout_seconds=int(data_cfg.get("timeout_seconds", 15)),
-    )
-    with st.spinner(f"Fetching {sel_symbol} ..."):
-        try:
-            summary = fetch_and_store(
-                sel_symbol, sel_exchange, frequency, prov, db_path, lookback
-            )
-        except Exception as e:
-            st.error(f"Fetch failed safely (no data fabricated): {e}")
-            logger.warning(f"Fetch exception {sel_symbol}: {e}")
-            summary = None
-    if summary is not None:
-        st.write(f"Fetched {summary['fetched']} valid bar(s), saved {summary['saved']} new.")
-        for wmsg in summary["warnings"]:
-            st.warning(wmsg)
-        for emsg in summary["errors"]:
-            st.error(emsg)
-        if not summary["warnings"] and not summary["errors"]:
-            st.success("No warnings or errors.")
+    try:
+        prov = get_provider(provider_name, data_cfg)
+    except ValueError as e:
+        st.error(str(e))
+        prov = None
+    if prov is not None:
+        with st.spinner(f"Fetching {sel_symbol} via {provider_name} ..."):
+            try:
+                summary = fetch_and_store(
+                    sel_symbol, sel_exchange, frequency, prov, db_path, lookback
+                )
+            except Exception as e:
+                st.error(f"Fetch failed safely (no data fabricated): {e}")
+                logger.warning(f"Fetch exception {sel_symbol}: {e}")
+                summary = None
+        if summary is not None:
+            st.write(f"Fetched {summary['fetched']} valid bar(s), saved {summary['saved']} new.")
+            for wmsg in summary["warnings"]:
+                st.warning(wmsg)
+            for emsg in summary["errors"]:
+                st.error(emsg)
+            if not summary["warnings"] and not summary["errors"]:
+                st.success("No warnings or errors.")
 
 # Latest observation + charts for selected symbol
 if sel_symbol:
