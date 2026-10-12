@@ -1,14 +1,17 @@
-# MyStockBot — Phase 4 (Explainable Signal Engine)
+# MyStockBot — Research Dashboards (Streamlit + React) over a Python engine
 
-Personal AI-assisted research dashboard for Indian equities (NSE/BSE).
-Phase 4 adds a deterministic baseline signal engine (BUY/SELL/HOLD/NO-TRADE)
-over stored daily OHLCV + Phase 3 indicators.
+Personal AI-assisted research dashboards for Indian equities (NSE/BSE):
+a Streamlit app (`app.py`, kept intact) and a premium React frontend
+(`frontend/`) served by a read-only FastAPI layer (`src/api/`) over the
+same Python engine (market data → indicators → baseline signals).
 
 > Explicit statement: historical backtesting has NOT been done. These signals
 > are preliminary research hypotheses, not profit forecasts. All trades are
 > executed manually in Groww. No live trading, broker auth, payments, or F&O.
 
 ## Quickstart (Apple Silicon Mac)
+
+Backend + Streamlit:
 
 ```bash
 cd ~/mystockbot
@@ -19,11 +22,66 @@ pytest -q
 streamlit run app.py
 ```
 
+Research API (same engine, read-only JSON):
+
+```bash
+source .venv/bin/activate
+uvicorn src.api.app:app --host 127.0.0.1 --port 8000
+curl http://127.0.0.1:8000/api/health
+```
+
+React frontend (needs the API running):
+
+```bash
+cd ~/mystockbot/frontend
+cp .env.example .env   # optional; defaults work with the dev proxy
+npm install
+npm run dev            # http://localhost:5173, /api proxied to :8000
+npm run build          # production build + type check
+npm test               # vitest unit tests
+```
+
 Config: `config.yaml`. DB: `data/mystockbot.db`. Logs: `logs/mystockbot.log`.
+
+## Architecture
+
+```
+frontend/ (React 18 + TS + Vite + Tailwind + lightweight-charts)
+   │  fetch('/api/*') — dev proxy or VITE_API_URL; DEMO fixtures when VITE_DEMO=true
+   ▼
+src/api/app.py (FastAPI, read-only; CORS for localhost:5173/5174)
+   │  reuses storage / analysis / strategy / marketdata / config — no duplicated logic
+   ▼
+SQLite (data/mystockbot.db): watchlist, market_bars, signals, paper_trades, app_logs
+app.py (Streamlit) reads/writes the same modules and tables — kept intact.
+```
+
+## Environment configuration
+
+- Backend: `MYSTOCKBOT_DB` (override SQLite path, used by tests),
+  `MYSTOCKBOT_CONFIG` (override config path, used by tests),
+  `MYSTOCKBOT_CAPITAL` (paper capital override). No secrets exist anywhere.
+- Frontend `.env`: `VITE_API_URL` (default same-origin, dev proxy covers it),
+  `VITE_DEMO=true` for isolated sample fixtures.
+- API responses never include secrets or server file paths (tested).
+
+## Real data vs demo data
+
+- REAL: every number comes from `/api/*` backed by SQLite `market_bars`.
+  Empty states say so explicitly; stale data wears a STALE badge; EOD pages
+  carry a "daily, not live" notice.
+- DEMO (`VITE_DEMO=true`): built-in sample fixtures in `frontend/src/api/demo.ts`,
+  every response flagged, app-wide DEMO banner + sidebar badge, no write paths
+  to production, demo signals fixed to NO-TRADE-labeled fixtures. Impossible to
+  confuse: different banner, badge, and data source on every page.
 
 ## Structure
 
 - `app.py` — Streamlit dashboard (watchlist, market-data viewer, technical analysis, signals)
+- `frontend/` — React 18 + TypeScript + Vite + Tailwind v4 + lightweight-charts
+  (Dashboard, Markets, Watchlist, AI Analysis, Strategy, History, Settings)
+- `src/api/app.py` — read-only FastAPI layer (health, watchlist, market,
+  analysis, signals, strategy, config) reusing existing modules
 - `src/config.py` — YAML + env loading
 - `src/validation.py` — Pydantic models (Instrument, PriceBar, SignalReport)
   + freshness helpers (`is_stale`, `freshness_label`, `find_duplicate_timestamps`)
@@ -241,8 +299,24 @@ Required history for a full report: 50+ daily bars recommended
 
 ```bash
 pytest -q
-python -m py_compile app.py src/*.py src/marketdata/*.py src/analysis/*.py src/strategy/*.py tests/*.py
+python -m py_compile app.py src/*.py src/marketdata/*.py src/analysis/*.py src/strategy/*.py src/api/*.py tests/*.py
 ```
+
+Backend API tests (`tests/test_api.py`, TestClient, isolated tmp config+DB):
+health/watchlist CRUD/market status/bars/analysis/series/evaluate/record-dedupe/
+history/config-strategy display + validated updates + HTTP error codes.
+
+Frontend (`frontend/`):
+
+```bash
+npm install
+npm test        # vitest: format helpers + demo-isolation contract
+npm run build   # tsc + production bundle
+```
+
+Integration verified 2026-10-13: API + `npm run dev` running together —
+frontend served, `/api/health` and real `POST /api/signals/evaluate`
+(RELIANCE, 63 stored bars) answered through the dev proxy.
 
 New Phase 2 tests (mocked, offline):
 - `test_marketdata_stooq.py` — CSV parsing, malformed/empty/rate-limit/network cases
@@ -280,3 +354,8 @@ Provider-hardening tests (all responses mocked, offline):
   never fetches, never trades, and never calls an LLM to decide.
 - No Groww auth, no order/payment/live-trading code.
 - No secrets in repo; see `.env.example`.
+- Frontend limitations: React UI is a viewer — it cannot fetch market data
+  itself (no provider path; history comes from the backend DB), shows no
+  intraday/live prices, computes no indicators itself (all math is the
+  backend's), and its Settings form only edits validated strategy/risk keys
+  with server-side re-validation + backup.
