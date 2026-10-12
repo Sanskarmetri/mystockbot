@@ -16,14 +16,16 @@ from src.analysis.report import (  # noqa: E402
     analyze_symbol,
     format_value,
 )
+from src.strategy.engine import evaluate_symbol_with_config  # noqa: E402
 from src.config import get_watchlist, load_config  # noqa: E402
 from src.logging_utils import get_logger  # noqa: E402
 from src import storage  # noqa: E402
-from src.validation import freshness_label, is_stale, make_no_trade  # noqa: E402
+from src.strategy.models import Position  # noqa: E402
+from src.validation import freshness_label, is_stale  # noqa: E402
 from src.marketdata.service import fetch_and_store  # noqa: E402
 from src.marketdata.stooq import StooqProvider  # noqa: E402
 
-st.set_page_config(page_title="MyStockBot — Phase 3", layout="wide")
+st.set_page_config(page_title="MyStockBot — Phase 4", layout="wide")
 
 try:
     cfg = load_config(ROOT / "config.yaml")
@@ -43,7 +45,7 @@ for w in get_watchlist(cfg):
     if (w["symbol"], w["exchange"]) not in existing:
         storage.add_watch(w["symbol"], w["exchange"], db_path)
 
-st.title("MyStockBot — Analysis Report (Phase 3)")
+st.title("MyStockBot — Analysis Report (Phase 4)")
 st.caption("Decision support only. No live orders. All trades manual via Groww. "
            "Market data: Stooq daily, delayed, unofficial — not exchange real-time.")
 
@@ -267,27 +269,92 @@ else:
 
 st.divider()
 
-# Recommendations (Phase 3: still always NO-TRADE)
-st.subheader("Recommendations — placeholder (still NO-TRADE)")
-st.warning("Analysis is descriptive research only — no strategy engine yet. All signals NO-TRADE.")
-for w in watch:
-    rep = make_no_trade(
-        instrument=w["symbol"],
-        exchange=w["exchange"],
-        strategy=cfg["strategy"]["name"],
-        strategy_version=cfg["strategy"]["version"],
-        reason="Phase 3: indicators available for research; strategy engine not yet implemented.",
-        data_source=provider_name,
-    )
-    with st.expander(f"{rep.instrument} ({rep.exchange}) — {rep.signal}"):
-        st.write(f"**Signal:** {rep.signal}")
-        st.write(f"**Reason:** {rep.reason}")
-        st.write(f"**Data freshness:** {rep.data_freshness}")
-        st.write(f"**Warnings:** {rep.data_quality_warnings}")
-        st.write(f"**Execution status:** {rep.execution_status}")
-        if st.button(f"Record signal for {rep.instrument}", key=f"rec-{rep.instrument}-{rep.exchange}"):
-            storage.save_signal(rep.model_dump(mode="json"), db_path)
-            st.success("Recorded.")
+# Signals (Phase 4: explainable baseline engine; research only, NOT backtested)
+st.subheader("Trading Signals — experimental baseline (not backtested)")
+st.error(
+    "Experimental strategy: these BUY/SELL/HOLD/NO-TRADE outputs are preliminary "
+    "research hypotheses. Historical backtesting has NOT been done (Phase 5 pending). "
+    "They are not profit forecasts. You execute any trade manually in Groww."
+)
+with st.expander("My position for the selected instrument (optional)"):
+    st.caption("Supplied by you, stored only for this evaluation — never fabricated. "
+               "Without it, only BUY-candidate vs NO-TRADE is evaluated; SELL/HOLD need a position.")
+    with st.form("position_form"):
+        p1, p2, p3 = st.columns(3)
+        in_price = p1.number_input("Entry price (INR)", min_value=0.0, value=0.0, step=1.0)
+        in_qty = p2.number_input("Quantity", min_value=0.0, value=0.0, step=1.0)
+        in_date = p3.date_input("Entry date")
+        use_position = st.form_submit_button("Use this position")
+user_position = None
+if use_position:
+    if in_price > 0 and in_qty > 0:
+        try:
+            from datetime import datetime as _dt
+            user_position = Position(
+                symbol=sel_symbol, exchange=sel_exchange,
+                entry_price=float(in_price), quantity=float(in_qty),
+                entry_timestamp=_dt(in_date.year, in_date.month, in_date.day),
+            )
+            st.success(f"Evaluating as holding {in_qty:g} @ Rs.{in_price:,.2f} since {in_date}.")
+        except Exception as e:
+            st.error(f"Ignoring invalid position: {e}")
+    else:
+        st.warning("Enter a positive price and quantity to use a position; otherwise none is used.")
+if sel_symbol:
+    try:
+        sig = evaluate_symbol_with_config(
+            cfg, sel_symbol, sel_exchange, db_path,
+            position=user_position, portfolio=None,
+        )
+    except Exception as e:
+        st.error(f"Signal evaluation failed safely: {e}")
+        logger.warning(f"Signal exception {sel_symbol}: {e}")
+        sig = None
+    if sig is not None:
+        s1, s2, s3 = st.columns(3)
+        s1.metric("Signal", sig.signal)
+        s2.metric("Strategy", f"{sig.strategy_name} v{sig.strategy_version}")
+        s3.metric("Rule completion", sig.rule_count)
+        st.write(f"**Evaluated:** {sig.evaluated_at.isoformat()}")
+        st.write(f"**Market data:** {sig.market_data_timestamp} · {sig.data_freshness}")
+        st.write(f"**Reason:** {sig.reason}")
+        with st.expander("Indicator snapshot"):
+            st.table([{"indicator": k, "value": v}
+                      for k, v in sig.indicators.items()])
+        cpass, cfail = st.columns(2)
+        with cpass:
+            st.write("**Conditions passed**")
+            if sig.conditions_passed:
+                st.table([{"rule": c.name, "detail": c.detail}
+                          for c in sig.conditions_passed])
+            else:
+                st.info("None.")
+        with cfail:
+            st.write("**Conditions failed**")
+            if sig.conditions_failed:
+                st.table([{"rule": c.name, "detail": c.detail}
+                          for c in sig.conditions_failed])
+            else:
+                st.info("None.")
+        st.write("**Risk checks**")
+        st.table([{"check": r.name,
+                   "status": "PASSED" if (r.evaluated and r.passed)
+                   else "FAILED" if r.evaluated else "NOT EVALUATED",
+                   "detail": r.detail} for r in sig.risk_checks])
+        if sig.illustrative_qty:
+            st.caption(f"Illustrative size ~{sig.illustrative_qty} shares — estimate only, "
+                       "never submitted to a broker (no portfolio capital configured; "
+                       "size shown only when computable).")
+        with st.expander("Full explanation"):
+            st.text(sig.explanation)
+        for wmsg in sig.warnings:
+            st.warning(wmsg)
+        st.write(f"**Execution status:** {sig.execution_status}")
+        if st.button(f"Record signal for {sel_symbol}", key=f"sig-{sel_symbol}-{sel_exchange}"):
+            row_id, inserted = storage.save_signal_deduped(sig.to_signal_payload(), db_path)
+            st.success(f"{'Recorded' if inserted else 'Already recorded'} (id={row_id}).")
+else:
+    st.info("Add a watchlist symbol to evaluate signals.")
 
 # History
 st.subheader("Signal history")

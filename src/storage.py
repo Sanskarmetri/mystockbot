@@ -259,3 +259,65 @@ def count_bars(db_path: str | Path = "data/mystockbot.db") -> int:
     init_db(db_path)
     with _connect(db_path) as conn:
         return int(conn.execute("SELECT COUNT(*) AS n FROM market_bars").fetchone()["n"])
+
+
+# Strategy signals (Phase 4: deduped persistence reusing the signals table)
+_DEDUPE_KEYS = (
+    "instrument", "exchange", "signal", "strategy", "strategy_version",
+    "market_data_timestamp", "rule_count", "data_source",
+)
+
+
+def _dedupe_fingerprint(payload: dict[str, Any]) -> tuple:
+    cond = (
+        tuple(payload.get("conditions_passed", [])),
+        tuple(payload.get("conditions_failed", [])),
+    )
+    return tuple(payload.get(k, "") for k in _DEDUPE_KEYS) + (cond,)
+
+
+def save_signal_deduped(
+    payload: dict[str, Any], db_path: str | Path = "data/mystockbot.db"
+) -> tuple[int, bool]:
+    """Save unless an identical evaluation already exists.
+
+    Identical = same instrument/exchange/signal/strategy/version,
+    market-data timestamp, rule count, data source, and condition sets.
+    Returns (row_id, inserted). Uses a transaction; never stores secrets
+    (payloads must not contain credentials — enforced by callers).
+    """
+    for k in ("instrument", "exchange", "signal", "strategy", "strategy_version"):
+        if not payload.get(k):
+            raise ValueError(f"signal payload missing {k}")
+    init_db(db_path)
+    fp = _dedupe_fingerprint(payload)
+    with _connect(db_path) as conn:
+        rows = conn.execute(
+            """SELECT id, payload_json FROM signals
+               WHERE instrument=? AND exchange=? AND strategy=? AND strategy_version=?
+               ORDER BY id DESC LIMIT 20""",
+            (payload.get("instrument"), payload.get("exchange"),
+             payload.get("strategy"), payload.get("strategy_version")),
+        ).fetchall()
+        for r in rows:
+            try:
+                if _dedupe_fingerprint(json.loads(r["payload_json"])) == fp:
+                    return int(r["id"]), False
+            except Exception:
+                continue
+        cur = conn.execute(
+            """INSERT INTO signals
+               (instrument, exchange, signal, strategy, strategy_version,
+                analysis_timestamp, data_source, payload_json, created_at)
+               VALUES (?,?,?,?,?,?,?,?,?)""",
+            (
+                payload["instrument"], payload["exchange"], payload["signal"],
+                payload["strategy"], payload["strategy_version"],
+                payload.get("analysis_timestamp", _now_iso()),
+                payload.get("data_source", ""),
+                json.dumps(payload, default=str, sort_keys=True),
+                _now_iso(),
+            ),
+        )
+        conn.commit()
+        return int(cur.lastrowid), True

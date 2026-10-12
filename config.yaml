@@ -20,6 +20,10 @@ risk:
   max_total_exposure_pct: 25.0 # max % of capital deployed
   max_daily_loss_pct: 2.0
   default_capital: 500000.0    # INR, paper default
+  max_concurrent_positions: 10
+  max_risk_per_trade_pct: 1.0
+  max_atr_pct: 10.0
+  atr_stop_mult: 2.0
 
 data:
   provider: "stooq"
@@ -31,8 +35,19 @@ data:
   lookback_days: 180
 
 strategy:
-  name: "placeholder-no-trade"
-  version: "0.1.0"
+  name: "trend-follow-baseline"
+  version: "0.1.0"  # experimental baseline; NOT backtested (Phase 5 pending)
+  entry:
+    rsi_min: 50.0
+    rsi_overbought: 70.0
+    require_macd: true
+    require_volume_confirm: false
+    volume_min_ratio: 1.2
+    min_bars: 50
+  exit:
+    exit_trend_break: true
+    exit_macd_cross_down: true
+    exit_rsi_floor: 30.0
 
 analysis:
   sma_short: 20
