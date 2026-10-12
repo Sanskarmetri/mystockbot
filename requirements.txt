@@ -1,0 +1,8 @@
+# MyStockBot Phase 1 — minimal dependencies
+streamlit>=1.32
+pandas>=2.0
+numpy>=1.26
+plotly>=5.18
+pydantic>=2.5
+pyyaml>=6.0
+pytest>=8.0

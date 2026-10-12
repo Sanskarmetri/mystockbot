@@ -1,0 +1,38 @@
+app:
+  name: "MyStockBot"
+  timezone: "Asia/Kolkata"
+  mode: "research-only"  # never live execution in Phase 1
+
+watchlist:
+  - symbol: "RELIANCE"
+    exchange: "NSE"
+  - symbol: "HDFCBANK"
+    exchange: "NSE"
+  - symbol: "INFY"
+    exchange: "NSE"
+  - symbol: "TCS"
+    exchange: "NSE"
+  - symbol: "TITAN"
+    exchange: "NSE"
+
+risk:
+  max_position_pct: 5.0        # max % of capital per position
+  max_total_exposure_pct: 25.0 # max % of capital deployed
+  max_daily_loss_pct: 2.0
+  default_capital: 500000.0    # INR, paper default
+
+data:
+  freshness_ttl_minutes: 30
+  default_source: "not-configured"
+  default_frequency: "1d"
+
+strategy:
+  name: "placeholder-no-trade"
+  version: "0.1.0"
+
+storage:
+  sqlite_path: "data/mystockbot.db"
+
+logging:
+  level: "INFO"
+  file: "logs/mystockbot.log"
