@@ -1,12 +1,18 @@
 import { useCallback, useEffect, useState } from 'react';
 
-/** Fetch-with-states hook: loading / error / retry. */
+/** Fetch-with-states hook: loading / error / retry. Retries on global refresh. */
 export function useFetch<T>(fn: () => Promise<T>, deps: unknown[] = []) {
   const [data, setData] = useState<T | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [nonce, setNonce] = useState(0);
   const retry = useCallback(() => setNonce((n) => n + 1), []);
+
+  useEffect(() => {
+    const onGlobal = () => setNonce((n) => n + 1);
+    window.addEventListener('msb-refresh', onGlobal);
+    return () => window.removeEventListener('msb-refresh', onGlobal);
+  }, []);
 
   useEffect(() => {
     let alive = true;

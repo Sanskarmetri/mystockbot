@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import { ds, isDemo } from '../api/source';
 import { useFetch } from '../lib/hooks';
-import { Card, ErrorState, Spinner } from '../components/ui';
+import { ErrorState, Field, PageHeader, Section, Select, SkeletonRows, TextInput } from '../components/ui';
 
-const EDITABLE: { key: string; label: string; type: 'number' | 'boolean' | 'text' }[] = [
+const EDITABLE: { key: string; label: string; type: 'number' | 'boolean' }[] = [
   { key: 'rsi_min', label: 'RSI minimum', type: 'number' },
   { key: 'rsi_overbought', label: 'RSI overbought cap', type: 'number' },
   { key: 'require_macd', label: 'Require MACD above signal', type: 'boolean' },
@@ -33,9 +33,9 @@ export function Settings() {
     const c = cfg.data;
     if (!c) return '';
     const merged: Record<string, unknown> = {
-      ...c.strategy.entry, ...c.strategy.exit, ...c.risk,
-      exit_trend_break: (c.strategy.exit as Record<string, unknown>).exit_trend_break,
-      exit_macd_cross_down: (c.strategy.exit as Record<string, unknown>).exit_macd_cross_down,
+      ...c.strategy.entry,
+      ...c.strategy.exit,
+      ...c.risk,
     };
     const v = merged[key];
     return v === null || v === undefined ? '' : String(v);
@@ -51,14 +51,12 @@ export function Settings() {
       if (def.type === 'number') {
         const n = Number(raw);
         if (Number.isNaN(n)) {
-          setMsg({ ok: false, text: `${k} must be a number.` });
+          setMsg({ ok: false, text: `${def.label} must be a number.` });
           return;
         }
         patch[k] = n;
-      } else if (def.type === 'boolean') {
-        patch[k] = raw === 'true';
       } else {
-        patch[k] = raw;
+        patch[k] = raw === 'true';
       }
     }
     if (Object.keys(patch).length === 0) {
@@ -70,7 +68,7 @@ export function Settings() {
       await ds.updateStrategy(patch);
       setDraft({});
       cfg.retry();
-      setMsg({ ok: true, text: 'Saved and validated. Previous config backed up server-side.' });
+      setMsg({ ok: true, text: 'Saved and validated. The previous configuration was backed up server-side.' });
     } catch (err) {
       setMsg({ ok: false, text: err instanceof Error ? err.message : String(err) });
     } finally {
@@ -78,91 +76,136 @@ export function Settings() {
     }
   };
 
+  const dataCfg = cfg.data?.data ?? {};
+  const analysisCfg = cfg.data?.analysis ?? {};
+
   return (
-    <div className="flex flex-col gap-4">
-      <h1 className="text-2xl font-bold">Settings</h1>
+    <div className="flex flex-col gap-10">
+      <PageHeader
+        eyebrow="Configuration"
+        title="Settings"
+        lede="Provider status, analysis parameters, and the strategy/risk values signals are computed from. Every edit is re-validated by the backend before it is stored."
+      />
 
-      <Card title="Mode & provider">
-        <p className="text-sm text-slate-300">
-          Mode: <span className="font-semibold">{demo ? 'DEMO (isolated fixtures — nothing here is real)' : 'REAL (backend database)'}</span>
-        </p>
-        <p className="mt-1 text-sm text-slate-300">
-          API: <span className="font-mono text-xs">{(import.meta.env.VITE_API_URL as string | undefined) || '(same-origin proxy /api)'}</span>
-        </p>
-        {cfg.data && (
-          <p className="mt-1 text-sm text-slate-300">
-            Provider: <span className="font-semibold">{String(cfg.data.data.provider ?? '—')}</span> ·
-            source {String(cfg.data.data.default_source ?? '—')} · {String(cfg.data.data.default_frequency ?? '')} ·
-            TTL {String(cfg.data.data.freshness_ttl_minutes ?? '—')} min
-          </p>
-        )}
-        <p className="mt-1 text-xs text-slate-500">No secrets are displayed anywhere in this UI. There is nothing to configure for brokers — none are connected.</p>
-      </Card>
-
-      <Card title="Analysis parameters">
-        {cfg.loading && <Spinner />}
+      {/* ---- group 1: data & provider (read-only) ---- */}
+      <Section title="Data & provider" hint="Read-only — set in config.yaml; no secrets are ever displayed">
+        {cfg.loading && <SkeletonRows rows={2} />}
         {cfg.error && <ErrorState message={cfg.error} onRetry={cfg.retry} />}
         {cfg.data && (
-          <div className="grid grid-cols-2 gap-2 text-sm md:grid-cols-4">
-            {Object.entries(cfg.data.analysis).map(([k, v]) => (
-              <div key={k} className="rounded-lg bg-black/20 p-2">
-                <p className="text-xs text-slate-400">{k}</p>
-                <p className="font-semibold text-slate-100">{String(v)}</p>
+          <div className="grid grid-cols-2 gap-6 md:grid-cols-3 xl:grid-cols-5">
+            <div>
+              <p className="eyebrow">Mode</p>
+              <p className={`mt-1.5 text-lg font-semibold ${demo ? 'text-fuchsia-300' : 'text-mist-100'}`}>
+                {demo ? 'DEMO' : 'REAL'}
+              </p>
+              <p className="mt-1 text-xs text-mist-500">
+                {demo ? 'isolated fixtures — nothing is real' : 'live backend database'}
+              </p>
+            </div>
+            <div>
+              <p className="eyebrow">Provider</p>
+              <p className="mt-1.5 text-lg font-semibold text-mist-100">{String(dataCfg.provider ?? '—')}</p>
+              <p className="mt-1 text-xs text-mist-500">market-data source</p>
+            </div>
+            <div>
+              <p className="eyebrow">Source / frequency</p>
+              <p className="mt-1.5 text-lg font-semibold text-mist-100">
+                {String(dataCfg.default_source ?? '—')} · {String(dataCfg.default_frequency ?? '')}
+              </p>
+              <p className="mt-1 text-xs text-mist-500">stored bar convention</p>
+            </div>
+            <div>
+              <p className="eyebrow">Freshness TTL</p>
+              <p className="figure mt-1.5 text-lg font-semibold text-mist-100">
+                {String(dataCfg.freshness_ttl_minutes ?? '—')} min
+              </p>
+              <p className="mt-1 text-xs text-mist-500">beyond this, data is STALE</p>
+            </div>
+            <div>
+              <p className="eyebrow">Lookback</p>
+              <p className="figure mt-1.5 text-lg font-semibold text-mist-100">
+                {String(dataCfg.lookback_days ?? '—')} days
+              </p>
+              <p className="mt-1 text-xs text-mist-500">fetch window</p>
+            </div>
+          </div>
+        )}
+      </Section>
+
+      {/* ---- group 2: analysis parameters (read-only) ---- */}
+      <Section title="Analysis parameters" hint="Indicator periods used by the engine — read-only here">
+        {cfg.data ? (
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 xl:grid-cols-8">
+            {Object.entries(analysisCfg).map(([k, v]) => (
+              <div key={k} className="border-l border-white/[0.08] pl-3">
+                <p className="text-[11px] uppercase tracking-wider text-mist-600">{k.replace(/_/g, ' ')}</p>
+                <p className="figure mt-1 text-lg font-semibold text-mist-100">{String(v)}</p>
               </div>
             ))}
           </div>
+        ) : (
+          <SkeletonRows rows={1} />
         )}
-      </Card>
+      </Section>
 
-      <Card title={demo ? 'Strategy & risk (read-only in DEMO)' : 'Strategy & risk (validated on save)'}>
-        <form onSubmit={save} className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
+      {/* ---- group 3: strategy & risk (editable) ---- */}
+      <Section
+        title={demo ? 'Strategy & risk — read-only in DEMO' : 'Strategy & risk — editable'}
+        hint="Validated on save: ranges, RSI ordering, and positive limits are enforced by the same code the signals use"
+      >
+        <form onSubmit={save} className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
           {EDITABLE.map((f) => (
-            <div key={f.key}>
-              <label htmlFor={`set-${f.key}`} className="text-xs text-slate-400">{f.label}</label>
+            <Field key={f.key} label={f.label} htmlFor={`set-${f.key}`}>
               {f.type === 'boolean' ? (
-                <select
+                <Select
                   id={`set-${f.key}`}
                   value={current(f.key)}
                   disabled={demo}
                   onChange={(e) => setDraft((d) => ({ ...d, [f.key]: e.target.value }))}
-                  className="block w-full rounded-lg border border-slate-600 bg-slate-900 px-3 py-2 text-sm text-slate-100 disabled:opacity-50"
                 >
                   <option value="">—</option>
                   <option value="true">true</option>
                   <option value="false">false</option>
-                </select>
+                </Select>
               ) : (
-                <input
+                <TextInput
                   id={`set-${f.key}`}
                   value={current(f.key)}
                   disabled={demo}
                   onChange={(e) => setDraft((d) => ({ ...d, [f.key]: e.target.value }))}
                   inputMode="decimal"
-                  className="block w-full rounded-lg border border-slate-600 bg-slate-900 px-3 py-2 text-sm text-slate-100 disabled:opacity-50"
                 />
               )}
-            </div>
+            </Field>
           ))}
         </form>
+
         {!demo && (
           <button
+            type="button"
             onClick={save}
             disabled={saving}
-            className="mt-4 rounded-lg border border-violet-400/40 bg-violet-500/10 px-4 py-2 text-sm text-violet-200 transition hover:bg-violet-500/20 disabled:opacity-50"
+            className="mt-5 inline-flex items-center gap-2 rounded-[10px] border border-iris-500/50 bg-iris-500/15 px-4 py-2.5 text-sm font-medium text-mist-100 transition-all duration-150 hover:bg-iris-500/25 active:scale-[0.98] disabled:opacity-50"
           >
             {saving ? 'Validating…' : 'Validate & save'}
           </button>
         )}
+
         {msg && (
-          <p className={`mt-2 text-sm ${msg.ok ? 'text-emerald-300' : 'text-rose-300'}`} role={msg.ok ? 'status' : 'alert'}>
+          <p
+            className={`mt-4 text-sm ${msg.ok ? 'text-profit-300' : 'text-loss-300'}`}
+            role={msg.ok ? 'status' : 'alert'}
+          >
             {msg.text}
           </p>
         )}
-        <p className="mt-2 text-xs text-slate-500">
-          Every change is validated against the same rules as the backend (ranges, RSI ordering, positive
-          limits). Invalid values are rejected with an explanation; nothing is saved half-way.
+
+        <p className="mt-4 max-w-3xl text-[13px] leading-relaxed text-mist-500">
+          Invalid values are rejected with an explanation and nothing is saved half-way. The previous
+          configuration file is backed up automatically on every successful write. No broker credentials
+          exist in this system — there is nothing to configure for trading, because there is no trading.
         </p>
-      </Card>
+      </Section>
     </div>
   );
 }

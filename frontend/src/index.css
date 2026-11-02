@@ -1,47 +1,164 @@
 @import "tailwindcss";
 
+@theme {
+  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto,
+    "Helvetica Neue", Arial, sans-serif;
+  --font-display: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto,
+    "Helvetica Neue", Arial, sans-serif;
+
+  --color-ink-950: #05070d;
+  --color-ink-900: #0a0f1c;
+  --color-ink-850: #0e1526;
+  --color-ink-800: #131c31;
+  --color-ink-700: #1c2740;
+
+  --color-mist-100: #eef2f9;
+  --color-mist-300: #c3cede;
+  --color-mist-500: #8b98b3;
+  --color-mist-600: #64708c;
+
+  --color-iris-300: #c4b5fd;
+  --color-iris-400: #a78bfa;
+  --color-iris-500: #8b5cf6;
+
+  --color-pulse-300: #7dd3fc;
+  --color-pulse-400: #38bdf8;
+
+  --color-profit-300: #6ee7b7;
+  --color-profit-400: #10b981;
+  --color-loss-300: #fda4af;
+  --color-loss-400: #f43f5e;
+  --color-caution-200: #fde68a;
+  --color-caution-300: #fbbf24;
+}
+
 :root {
   color-scheme: dark;
 }
 
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
 body {
   background:
-    radial-gradient(1200px 600px at 15% -10%, rgba(124, 58, 237, 0.16), transparent 60%),
-    radial-gradient(1000px 500px at 90% 0%, rgba(37, 99, 235, 0.14), transparent 60%),
-    #070b16;
-  color: #e2e8f0;
-  font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    radial-gradient(1100px 480px at 12% -8%, rgba(139, 92, 246, 0.1), transparent 62%),
+    radial-gradient(900px 420px at 88% -6%, rgba(56, 189, 248, 0.08), transparent 60%),
+    var(--color-ink-950);
+  color: var(--color-mist-100);
+  font-family: var(--font-sans);
+  font-feature-settings: "cv02", "cv11";
+  -webkit-font-smoothing: antialiased;
 }
 
-.glass {
-  background: rgba(15, 23, 42, 0.62);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
-  border: 1px solid rgba(148, 163, 184, 0.14);
-  border-radius: 1rem;
-  box-shadow: 0 8px 30px rgba(2, 6, 23, 0.45);
+.figure {
+  font-variant-numeric: tabular-nums lining-nums;
+  letter-spacing: -0.01em;
 }
 
-.glass-hover {
-  transition: border-color 0.2s ease, transform 0.2s ease;
-}
-.glass-hover:hover {
-  border-color: rgba(139, 92, 246, 0.45);
+/* ---- surfaces ---- */
+.panel {
+  background: linear-gradient(180deg, rgba(28, 39, 64, 0.55), rgba(14, 21, 38, 0.55));
+  border: 1px solid rgba(139, 152, 179, 0.14);
+  border-radius: 14px;
 }
 
+.hairline-t {
+  border-top: 1px solid rgba(139, 152, 179, 0.12);
+}
+
+.eyebrow {
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--color-mist-500);
+}
+
+/* ---- entrance ---- */
+@keyframes msb-rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.page-enter {
+  animation: msb-rise 0.45s cubic-bezier(0.22, 0.61, 0.36, 1) both;
+}
+
+.page-enter > *:nth-child(2) { animation-delay: 0.04s; }
+.page-enter > *:nth-child(3) { animation-delay: 0.08s; }
+.page-enter > *:nth-child(4) { animation-delay: 0.12s; }
+
+/* ---- skeleton ---- */
+@keyframes msb-shimmer {
+  0% { background-position: -400px 0; }
+  100% { background-position: 400px 0; }
+}
+
+.skeleton {
+  border-radius: 8px;
+  background: linear-gradient(90deg, rgba(28, 39, 64, 0.6) 25%, rgba(60, 74, 105, 0.6) 50%, rgba(28, 39, 64, 0.6) 75%);
+  background-size: 800px 100%;
+  animation: msb-shimmer 1.4s ease-in-out infinite;
+}
+
+/* ---- disclosure ---- */
+.disclosure > summary {
+  cursor: pointer;
+  list-style: none;
+}
+.disclosure > summary::-webkit-details-marker {
+  display: none;
+}
+.disclosure > summary .chev {
+  transition: transform 0.2s ease;
+}
+.disclosure[open] > summary .chev {
+  transform: rotate(90deg);
+}
+
+/* ---- focus ---- */
 a:focus-visible,
 button:focus-visible,
 input:focus-visible,
-select:focus-visible {
-  outline: 2px solid #8b5cf6;
+select:focus-visible,
+summary:focus-visible {
+  outline: 2px solid var(--color-iris-400);
   outline-offset: 2px;
+  border-radius: 6px;
 }
 
+/* ---- scrollbars ---- */
 ::-webkit-scrollbar {
   width: 10px;
   height: 10px;
 }
 ::-webkit-scrollbar-thumb {
-  background: rgba(100, 116, 139, 0.5);
+  background: rgba(100, 116, 139, 0.45);
   border-radius: 8px;
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+/* ---- reduced motion ---- */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+  .page-enter {
+    animation: none;
+  }
 }

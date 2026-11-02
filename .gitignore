@@ -11,5 +11,6 @@ frontend/.env
 .streamlit/
 frontend/node_modules/
 frontend/dist/
+*.tsbuildinfo
 *.bak
 tsbuildinfo

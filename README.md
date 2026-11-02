@@ -310,7 +310,7 @@ Frontend (`frontend/`):
 
 ```bash
 npm install
-npm test        # vitest: format helpers + demo-isolation contract
+npm test        # vitest: format helpers, demo isolation, nav contract, all-route render
 npm run build   # tsc + production bundle
 ```
 

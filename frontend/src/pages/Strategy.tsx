@@ -1,21 +1,30 @@
 import { ds } from '../api/source';
 import { useFetch } from '../lib/hooks';
-import { Card, ErrorState, Spinner } from '../components/ui';
+import {
+  ErrorState,
+  Metric,
+  PageHeader,
+  Section,
+  SkeletonRows,
+} from '../components/ui';
 
-function KvTable({ rows }: { rows: [string, unknown][] }) {
+function RuleTable({ rows, empty }: { rows: [string, unknown][]; empty?: string }) {
+  if (rows.length === 0) {
+    return <p className="text-sm text-mist-500">{empty ?? 'None configured.'}</p>;
+  }
   return (
-    <div className="overflow-x-auto">
-      <table className="w-full text-left text-sm">
-        <tbody>
-          {rows.map(([k, v]) => (
-            <tr key={k} className="border-t border-slate-700/50">
-              <td className="px-2 py-2 font-medium text-slate-300">{k}</td>
-              <td className="px-2 py-2 text-slate-100">{String(v)}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+    <table className="w-full text-left text-sm">
+      <tbody>
+        {rows.map(([k, v], idx) => (
+          <tr key={k} className={idx === 0 ? '' : 'border-t border-white/[0.05]'}>
+            <td className="w-1/2 py-2.5 pr-4 font-medium capitalize text-mist-400">
+              {k.replace(/_/g, ' ')}
+            </td>
+            <td className="figure py-2.5 text-mist-100">{String(v)}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
   );
 }
 
@@ -23,42 +32,51 @@ export function Strategy() {
   const info = useFetch(() => ds.strategy(), []);
 
   return (
-    <div className="flex flex-col gap-4">
-      <h1 className="text-2xl font-bold">Strategy</h1>
-      <div className="rounded-xl border border-rose-400/30 bg-rose-500/10 p-4 text-sm">
-        <p className="font-bold text-rose-200">EXPERIMENTAL — NOT BACKTESTED</p>
-        <p className="mt-1 text-slate-300">
-          This strategy has not been validated through historical backtesting. Its rules are research
-          hypotheses, not a profitable system. Inclusion here implies nothing about future returns.
-        </p>
+    <div className="flex flex-col gap-8">
+      <PageHeader
+        eyebrow="Rules & limits"
+        title="Strategy"
+        lede="The exact configuration behind every signal this terminal produces. Values shown here are read live from the backend configuration file."
+      />
+
+      <div className="border-l-2 border-loss-400/60 bg-loss-400/[0.06] py-3 pl-4 text-sm text-mist-300">
+        <span className="font-semibold text-loss-300">EXPERIMENTAL — NOT BACKTESTED.</span>{' '}
+        This strategy has not been validated against historical data. Its rules are research hypotheses,
+        not a profitable system; nothing here implies future returns.
       </div>
 
-      {info.loading && <Spinner />}
+      {info.loading && <SkeletonRows rows={4} />}
       {info.error && <ErrorState message={info.error} onRetry={info.retry} />}
+
       {info.data && (
         <>
-          <Card title="Identity">
-            <KvTable
-              rows={[
-                ['Name', info.data.name],
-                ['Version', info.data.version],
-                ['Experimental', String(info.data.experimental)],
-                ['Backtested', String(info.data.backtested)],
-              ]}
-            />
-          </Card>
-          <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-            <Card title="Entry rules (all mandatory for BUY)">
-              <KvTable rows={Object.entries(info.data.entry)} />
-            </Card>
-            <Card title="Exit rules (need a supplied position)">
-              <KvTable rows={Object.entries(info.data.exit)} />
-            </Card>
+          <div className="grid grid-cols-2 gap-6 sm:grid-cols-4">
+            <Metric label="Name" value={info.data.name} sub="strategy identifier" />
+            <Metric label="Version" value={info.data.version} sub="config revision" />
+            <Metric label="Experimental" value={info.data.experimental ? 'Yes' : 'No'} sub="research status" tone="warn" />
+            <Metric label="Backtested" value={info.data.backtested ? 'Yes' : 'No'} sub="historical validation" tone={info.data.backtested ? 'neutral' : 'warn'} />
           </div>
-          <Card title="Risk limits">
-            <KvTable rows={Object.entries(info.data.risk)} />
-          </Card>
-          <p className="text-xs text-slate-500">{info.data.notice}</p>
+
+          <div className="grid grid-cols-1 gap-8 xl:grid-cols-2">
+            <Section title="Entry rules" hint="All mandatory conditions must pass for a BUY signal">
+              <div className="panel px-4 py-1">
+                <RuleTable rows={Object.entries(info.data.entry)} />
+              </div>
+            </Section>
+            <Section title="Exit rules" hint="Only evaluated when you supply your own position">
+              <div className="panel px-4 py-1">
+                <RuleTable rows={Object.entries(info.data.exit)} />
+              </div>
+            </Section>
+          </div>
+
+          <Section title="Risk limits" hint="Checked against your portfolio context when provided">
+            <div className="panel px-4 py-1">
+              <RuleTable rows={Object.entries(info.data.risk)} />
+            </div>
+          </Section>
+
+          <p className="text-[13px] leading-relaxed text-mist-500">{info.data.notice}</p>
         </>
       )}
     </div>

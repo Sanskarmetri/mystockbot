@@ -1,56 +1,90 @@
 import { NavLink } from 'react-router-dom';
+import { useState } from 'react';
+import { ROUTES } from '../lib/nav';
+import { Icon, type IconName } from './icons';
 import { isDemo } from '../api/source';
 
-const LINKS = [
-  { to: '/', label: 'Dashboard', end: true },
-  { to: '/markets', label: 'Markets' },
-  { to: '/watchlist', label: 'Watchlist' },
-  { to: '/analysis', label: 'AI Analysis' },
-  { to: '/strategy', label: 'Strategy' },
-  { to: '/history', label: 'Signal History' },
-  { to: '/settings', label: 'Settings' },
-];
+function RailIcon({ name }: { name: string }) {
+  const Cmp = Icon[name as IconName] ?? Icon.grid;
+  return <Cmp />;
+}
 
-export function Sidebar({ provider }: { provider: string }) {
+export function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle: () => void }) {
   const demo = isDemo();
   return (
-    <aside className="flex w-full flex-col gap-4 lg:sticky lg:top-0 lg:h-screen lg:w-64 lg:shrink-0 lg:p-4">
-      <div className="glass flex items-center justify-between p-4">
-        <div>
-          <p className="bg-gradient-to-r from-violet-300 to-sky-300 bg-clip-text text-xl font-bold text-transparent">
-            MyStockBot
-          </p>
-          <p className="text-xs text-slate-400">Research dashboard</p>
-        </div>
-        {demo && (
-          <span className="rounded-md border border-fuchsia-400/40 bg-fuchsia-500/15 px-2 py-0.5 text-xs font-bold text-fuchsia-200">
+    <aside
+      aria-label="Primary"
+      className={`flex shrink-0 flex-col border-r border-white/[0.06] bg-ink-900/60 py-5 backdrop-blur-xl transition-all duration-200 ${
+        collapsed ? 'w-[68px] items-center px-2' : 'w-60 px-3'
+      }`}
+    >
+      <div className={`flex items-center gap-2.5 px-2 ${collapsed ? 'flex-col' : ''}`}>
+        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-[10px] bg-gradient-to-br from-iris-500 to-pulse-400 text-[15px] font-bold text-white">
+          M
+        </span>
+        {!collapsed && (
+          <span className="leading-tight">
+            <span className="block text-[15px] font-semibold tracking-tight text-mist-100">MyStockBot</span>
+            <span className="block text-[11px] text-mist-500">Research terminal</span>
+          </span>
+        )}
+        {demo && !collapsed && (
+          <span className="ml-auto rounded-md border border-fuchsia-400/40 bg-fuchsia-500/15 px-1.5 py-0.5 text-[10px] font-bold tracking-wide text-fuchsia-200">
             DEMO
           </span>
         )}
       </div>
-      <nav aria-label="Primary" className="glass flex flex-row gap-1 overflow-x-auto p-2 lg:flex-col">
-        {LINKS.map((l) => (
+
+      <nav className={`mt-7 flex flex-1 flex-col gap-0.5 ${collapsed ? 'items-center' : ''}`}>
+        {ROUTES.map((r) => (
           <NavLink
-            key={l.to}
-            to={l.to}
-            end={l.end}
+            key={r.path}
+            to={r.path}
+            end={r.path === '/'}
+            title={r.label}
+            aria-label={r.label}
             className={({ isActive }) =>
-              `whitespace-nowrap rounded-lg px-3 py-2 text-sm transition ${
+              `group relative flex items-center gap-3 rounded-[10px] text-sm transition-all duration-150 ${
+                collapsed ? 'justify-center p-2.5' : 'px-3 py-2'
+              } ${
                 isActive
-                  ? 'bg-violet-500/20 text-violet-100 shadow-[inset_0_0_0_1px_rgba(139,92,246,0.35)]'
-                  : 'text-slate-300 hover:bg-slate-500/10 hover:text-white'
+                  ? 'bg-white/[0.07] font-medium text-mist-100'
+                  : 'text-mist-500 hover:bg-white/[0.04] hover:text-mist-100'
               }`
             }
           >
-            {l.label}
+            {({ isActive }) => (
+              <>
+                <span
+                  className={`absolute left-0 top-1/2 h-5 w-[3px] -translate-y-1/2 rounded-full bg-gradient-to-b from-iris-400 to-pulse-400 transition-opacity ${
+                    isActive ? 'opacity-100' : 'opacity-0 group-hover:opacity-40'
+                  }`}
+                  aria-hidden
+                />
+                <span className={isActive ? 'text-iris-300' : ''}>
+                  <RailIcon name={r.icon} />
+                </span>
+                {!collapsed && r.label}
+              </>
+            )}
           </NavLink>
         ))}
       </nav>
-      <div className="glass hidden p-4 text-xs text-slate-400 lg:block">
-        <p className="font-semibold text-slate-300">Data provider</p>
-        <p className="mt-1">{demo ? 'demo fixtures (not real)' : provider || '—'}</p>
-        <p className="mt-2">Daily EOD · manual trades only</p>
-      </div>
+
+      <button
+        onClick={onToggle}
+        aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+        className="mt-4 hidden rounded-[10px] p-2.5 text-mist-500 transition hover:bg-white/[0.05] hover:text-mist-100 lg:block"
+      >
+        <span className={`block transition-transform duration-200 ${collapsed ? '' : 'rotate-180'}`}>
+          <Icon.chevron />
+        </span>
+      </button>
     </aside>
   );
+}
+
+export function useCollapsedRail(): [boolean, () => void] {
+  const [collapsed, setCollapsed] = useState(false);
+  return [collapsed, () => setCollapsed((c) => !c)];
 }
