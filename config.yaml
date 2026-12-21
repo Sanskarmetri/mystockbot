@@ -110,3 +110,78 @@ report:
   risk_per_trade_pct: 1.0     # % of account risked per suggested position (default 1%)
   reward_to_risk: 2.0         # target = entry + reward_to_risk * ATR stop distance (2R)
   atr_stop_mult: 2.0          # stop = latest close - atr_stop_mult * ATR(14)
+
+ml:
+  # Fair ML research pipeline (`python -m src.ml.pipeline --fetch --report`).
+  # Research/analysis only; no broker, no orders, no live trading.
+  report_path: "reports/ml_model_comparison.json"
+  lookback_days: 1825         # ~5 years of daily history fetched per symbol
+  benchmark_symbol: "^NSEI"   # Nifty 50 index (Yahoo ^ prefix is passed through)
+  benchmark_exchange: "NSE"
+  target_horizon_days: 10     # label=1 if stock 10-day forward return beats Nifty
+  min_train_days: 252         # expanding walk-forward initial train rows
+  test_days: 126              # OOS test window per fold (about 6 months)
+  gap_days: 10                # train/test purge gap (effective gap >= horizon)
+  transaction_cost_pct: 0.2   # round-trip cost % per active trade (all strategies)
+  models:
+    - "logistic_regression"
+    - "random_forest"
+    - "gradient_boosting"
+  fetch:
+    spacing_seconds: 3.0      # delay between provider requests
+    max_attempts: 3           # total tries per symbol (initial + retries)
+    backoff_seconds: 2.0      # retry wait = max(spacing, backoff * 2**(attempt-2))
+  # Configurable extra universe fetched alongside the watchlist (e.g. current
+  # official Nifty 50 constituents; update this list as the index changes).
+  universe_exchange: "NSE"
+  universe:
+    - "RELIANCE"
+    - "HDFCBANK"
+    - "ICICIBANK"
+    - "INFY"
+    - "TCS"
+    - "BHARTIARTL"
+    - "ITC"
+    - "LT"
+    - "SBIN"
+    - "AXISBANK"
+    - "KOTAKBANK"
+    - "HINDUNILVR"
+    - "BAJFINANCE"
+    - "MARUTI"
+    - "SUNPHARMA"
+    - "ULTRACEMCO"
+    - "NTPC"
+    - "POWERGRID"
+    - "M&M"
+    - "TATAMOTORS"
+    - "TATASTEEL"
+    - "JSWSTEEL"
+    - "ADANIPORTS"
+    - "ASIANPAINT"
+    - "BAJAJFINSV"
+    - "COALINDIA"
+    - "DRREDDY"
+    - "EICHERMOT"
+    - "GRASIM"
+    - "HCLTECH"
+    - "HDFCLIFE"
+    - "HEROMOTOCO"
+    - "HINDALCO"
+    - "INDUSINDBK"
+    - "MAXHEALTH"
+    - "SBILIFE"
+    - "SHRIRAMFIN"
+    - "TRENT"
+    - "WIPRO"
+    - "APOLLOHOSP"
+    - "BAJAJ-AUTO"
+    - "BEL"
+    - "CIPLA"
+    - "ETERNAL"
+    - "JIOFIN"
+    - "NESTLEIND"
+    - "ONGC"
+    - "TATACONSUM"
+    - "INDIGO"
+    - "VBL"

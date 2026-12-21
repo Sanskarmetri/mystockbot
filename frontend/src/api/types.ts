@@ -247,6 +247,78 @@ export interface DailyReportResponse {
   warnings: string[];
 }
 
+export interface MLMetrics {
+  model?: string;
+  label?: string;
+  return_pct: number;
+  strategy_return_pct?: number;
+  gross_return_pct?: number;
+  cost_pct_per_trade?: number;
+  max_drawdown_pct: number;
+  win_rate_pct: number;
+  trades: number;
+  periods: number;
+  oos_accuracy?: number | null;
+  oos_precision?: number | null;
+  test_predictions?: number;
+  predicted_positive?: number;
+  actual_positive?: number;
+  folds?: number;
+  long_signals_in_schedule?: number;
+  buy_signals_in_schedule?: number;
+}
+
+export interface MLWalkForwardWindow {
+  fold: number;
+  train_start_date: string;
+  train_end_date: string;
+  gap_start_date: string;
+  gap_end_date: string;
+  test_start_date: string;
+  test_end_date: string;
+  train_size: number;
+  gap_size: number;
+  test_size: number;
+}
+
+export interface MLViewResponse {
+  demo?: boolean;
+  symbol: string;
+  exchange?: string | null;
+  available?: boolean;
+  status?: string;
+  show_ml_view: boolean;
+  message: string;
+  detail?: string | null;
+  disclaimer: string;
+  generated_at?: string | null;
+  best_model?: string | null;
+  models?: Record<string, MLMetrics>;
+  baselines?: Record<string, MLMetrics>;
+  best_model_metrics?: MLMetrics;
+  data?: {
+    stored_rows?: number;
+    feature_rows?: number;
+    aligned_feature_rows?: number;
+    feature_start_date?: string;
+    feature_end_date?: string;
+    positive_label_rate?: number;
+  };
+  walk_forward?: {
+    folds?: number;
+    min_train_days?: number;
+    test_days?: number;
+    gap_days?: number;
+    effective_gap_days?: number;
+    horizon_days?: number;
+    windows?: MLWalkForwardWindow[];
+  };
+  settings?: Record<string, unknown>;
+  first_test_date?: string;
+  last_test_date?: string;
+  rebalance_periods?: number;
+}
+
 /* ---------- Paper vs Index (virtual money only) ---------- */
 export interface PaperFees {
   turnover: number;

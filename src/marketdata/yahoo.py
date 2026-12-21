@@ -33,8 +33,15 @@ SUPPORTED_FREQUENCIES = ("1d",)
 
 
 def to_yahoo_symbol(symbol: str, exchange: str = "NSE") -> tuple[str, list[str]]:
-    """Map app symbol -> Yahoo ticker. Returns (ticker, warnings)."""
+    """Map app symbol -> Yahoo ticker. Returns (ticker, warnings).
+
+    Index tickers already carrying Yahoo's ``^`` prefix (e.g. ``^NSEI`` for
+    Nifty 50) are passed through unchanged; NSE/BSE equities keep the
+    ``.NS``/``.BO`` suffix mapping.
+    """
     clean = symbol.strip().upper().replace(" ", "-")
+    if clean.startswith("^"):
+        return clean, []
     suffix = ".NS" if exchange == "NSE" else ".BO"
     return f"{clean}{suffix}", []
 

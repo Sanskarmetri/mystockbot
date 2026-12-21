@@ -5,6 +5,7 @@ import type {
   DailyReportResponse,
   HistoryRow,
   MarketStatusResponse,
+  MLViewResponse,
   PaperSummary,
   SafeConfig,
   SeriesResponse,
@@ -85,4 +86,6 @@ export const api = {
     req<SafeConfig>('/api/config/strategy', { method: 'PUT', body: JSON.stringify(patch) }),
   paperSummary: () => req<PaperSummary>('/api/paper/summary'),
   dailyReport: () => req<DailyReportResponse>('/api/analysis/report'),
+  mlReport: (symbol: string) =>
+    req<MLViewResponse>(`/api/ml/report?symbol=${encodeURIComponent(symbol)}`),
 };

@@ -105,13 +105,16 @@ def _set_retrieved_at(db, iso, symbol):
 def test_market_status_additive_fields_and_provisional(client):
     import os
     from src import storage
+    from src.marketdata.trading_calendar import IST, NSE_CLOSE, last_completed_session
     client.post("/api/watchlist", json={"symbol": "P"})
     db = os.environ["MYSTOCKBOT_DB"]
     src = client.app_cfg_source
-    session_ts = datetime(2026, 12, 18, 3, 45, tzinfo=timezone.utc)  # 09:15 IST
+    # Use the actual last completed session so this test is not clock-date brittle.
+    last = last_completed_session(datetime.now(timezone.utc))
+    session_ts = datetime.combine(last, NSE_CLOSE, tzinfo=IST).astimezone(timezone.utc)
     storage.save_bars([_status_bar("P", session_ts, 104.0, src)], db)
     # Fetched 12:00 IST on its own session date (before the 15:30 IST close).
-    _set_retrieved_at(db, "2026-12-18T12:00:00+05:30", "P")
+    _set_retrieved_at(db, f"{last.isoformat()}T12:00:00+05:30", "P")
 
     body = client.get("/api/market/status").json()
     assert body["provider"] == "yahoo"
@@ -122,7 +125,7 @@ def test_market_status_additive_fields_and_provisional(client):
         assert key in item
     # ...plus additive fields only.
     assert item["provisional"] is True
-    assert item["latest_session"] == "2026-12-18"
+    assert item["latest_session"] == last.isoformat()
     assert isinstance(item["stale_vs_trading_day"], bool)
     assert isinstance(item["trading_days_behind"], int)
     assert body["provisional_symbols"] == ["P"]
@@ -131,7 +134,7 @@ def test_market_status_additive_fields_and_provisional(client):
     assert body["stale_vs_trading_day"] is False
 
     # Re-fetched after the 15:30 IST close on its session date -> final.
-    _set_retrieved_at(db, "2026-12-18T16:20:00+05:30", "P")
+    _set_retrieved_at(db, f"{last.isoformat()}T16:20:00+05:30", "P")
     body = client.get("/api/market/status").json()
     assert body["items"][0]["provisional"] is False
     assert body["provisional_symbols"] == []

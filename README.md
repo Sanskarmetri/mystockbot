@@ -30,6 +30,14 @@ uvicorn src.api.app:app --host 127.0.0.1 --port 8000
 curl http://127.0.0.1:8000/api/health
 ```
 
+Fair ML research pipeline (research only; existing SQLite schema, DB gitignored):
+
+```bash
+source .venv/bin/activate
+python -m src.ml.pipeline --fetch    # ~5y daily bars, 3 s spacing, retries
+python -m src.ml.pipeline --report   # walk-forward comparison -> reports/ml_model_comparison.json
+```
+
 React frontend (needs the API running):
 
 ```bash
@@ -79,7 +87,8 @@ app.py (Streamlit) reads/writes the same modules and tables — kept intact.
 
 - `app.py` — Streamlit dashboard (watchlist, market-data viewer, technical analysis, signals)
 - `frontend/` — React 18 + TypeScript + Vite + Tailwind v4 + lightweight-charts
-  (Dashboard (with daily stock report), Markets, Watchlist, AI Analysis, Paper vs Index, Strategy, History, Settings)
+  (Dashboard (with daily stock report), Markets, Watchlist, AI Analysis (with
+  per-symbol ML research view), Paper vs Index, Strategy, History, Settings)
 - `src/api/app.py` — read-only FastAPI layer (health, watchlist, market,
   analysis, signals, strategy, config) reusing existing modules
 - `src/config.py` — YAML + env loading
@@ -102,6 +111,17 @@ app.py (Streamlit) reads/writes the same modules and tables — kept intact.
 - `src/analysis/daily_report.py` — ranked watchlist daily report: deterministic
   signals, rule breakdown, plain-language reasons, ATR(14) stop + risk-based
   position size, provisional-bar exclusion
+- `src/ml/features.py` — trailing-only ML features (returns, RSI, MACD, ATR,
+  volatility, MA distances, volume change, relative strength vs Nifty) +
+  forward relative-return target
+- `src/ml/models.py` — modular scikit-learn registry: logistic regression,
+  random forest, gradient boosting (fixed seeds, no data shuffle)
+- `src/ml/validation.py` — purged expanding walk-forward splits, OOS
+  accuracy/precision, cost-aware long/cash strategy simulation & baselines
+- `src/ml/pipeline.py` — 5-year fetch (watchlist + configured universe +
+  benchmark, 3 s spacing/retries, existing schema) and JSON report CLI
+- `src/ml/report.py` — per-symbol ML view sanitizer (only exposes a view when
+  best model strictly beat all OOS baselines; fallback exact message)
 - `src/strategy/models.py` — `StrategyConfig`, `Position`, `PortfolioContext`,
   `SignalResult`, condition/risk result types (BUY/SELL/HOLD/NO-TRADE)
 - `src/strategy/baseline.py` — deterministic baseline evaluation (no LLM, no broker)
@@ -567,6 +587,96 @@ daily bars. **No orders, no broker, no LLM.**
   bad-config 400) and vitest `src/lib/dailyReport.test.tsx` (helpers,
   disclaimer, ranked table/rule breakdown rendering, provisional flags,
   empty-ranking honesty, configurable labels, demo isolation).
+
+## ML research pipeline (walk-forward model comparison, research only)
+
+A fair, leakage-controlled comparison of three modular scikit-learn models
+against the existing 6-rule engine, buy-and-hold and Nifty. **No broker, no
+orders, no live trading, no LLM.** Everything below is educational research,
+not investment advice.
+
+> Educational analysis, not investment advice. Past performance does not predict future results.
+
+- **5-year history fetch** (`python -m src.ml.pipeline --fetch`): retrieves
+  ~5 years (`ml.lookback_days: 1825`) of daily bars for the configured
+  watchlist, the configurable `ml.universe` (shipped with 50 NSE symbols; edit
+  it as the official Nifty 50 constituents change) and the benchmark
+  `ml.benchmark_symbol: "^NSEI"` (Yahoo's `^` prefix is passed through; NSE/BSE
+  equities keep `.NS`/`.BO`). Uses the existing configured provider and
+  `fetch_and_store` path → existing `market_bars` schema and 2-session upsert.
+  Requests wait `ml.fetch.spacing_seconds` (default **3.0 s**) and retry
+  `ml.fetch.max_attempts` (3) times with exponential backoff
+  (`max(spacing, backoff * 2**(attempt−2))`, backoff default 2 s); one failed
+  symbol never aborts the rest. The SQLite DB stays gitignored/not committed.
+- **Features — past bars only** (`src/ml/features.py`, trailing windows, no
+  fills): returns `ret_1d/5d/10d/20d/60d`, `rsi_14`, normalized
+  `macd_line`/`macd_signal`/`macd_histogram`, `atr_pct`, `volatility_20d`,
+  `ma20_dist`/`ma50_dist`/`ma20_ma50_spread`, `volume_change` vs prior 20-day
+  average, and relative strength vs Nifty `rs_5d`/`rs_20d`/`rs_60d`. Rows with
+  warm-up NaNs are dropped, never filled. The **target** at date `t` is the only
+  forward-looking quantity: `label = 1` iff the stock's `target_horizon_days`
+  (default **10**) forward close-to-close return is **strictly greater** than
+  Nifty's same 10-day forward return; the last `horizon` rows have no known
+  label and are dropped.
+- **Models** (`src/ml/models.py`, modular registry): `logistic_regression`
+  (StandardScaler + L2 lbfgs), `random_forest` (150 trees, depth 5, min leaf 5)
+  and `gradient_boosting` (`HistGradientBoostingClassifier`, 120 iterations,
+  lr 0.05, depth 4, L2 1.0). Fixed seeds only for model-internal randomness;
+  **no random shuffle of rows** anywhere.
+- **Expanding walk-forward validation** (`src/ml/validation.py`): chronological
+  train blocks always start at row 0 and expand forward; each next test block
+  is contiguous and later in time. A purge gap of
+  `max(gap_days, target_horizon_days)` bars separates the last training sample
+  from the first test sample so training labels (which look 10 days ahead)
+  cannot overlap the test window (defaults: `min_train_days: 252`,
+  `test_days: 126`, `gap_days: 10`). Tests assert disjoint train/gap/test
+  ranges and train-only fitting.
+- **OOS report** (`python -m src.ml.pipeline --report`, writes
+  `reports/ml_model_comparison.json` by default; configurable `ml.report_path`):
+  - classification on all walk-forward test predictions: `oos_accuracy`,
+    `oos_precision` (precision = 0.0 if no positive predictions),
+    test/predicted/actual positive counts;
+  - long-or-cash strategy on non-overlapping horizon-spaced rebalance dates:
+    return after configurable round-trip costs (`ml.transaction_cost_pct`,
+    default **0.2% per active trade**, deducted from every active trade for all
+    ML models, the 6-rule engine, buy-and-hold and Nifty), gross return,
+    max drawdown, win rate, trade/period counts;
+  - baselines on the identical OOS window/cost rule: deterministic 6-rule
+    engine (`rules_engine`, same `baseline.evaluate` rules as-of each bar close),
+    `buy_and_hold`, and `nifty` (`^NSEI` benchmark).
+- **Show-ML-view gate**: per symbol, the best model is the one with the highest
+  net OOS strategy return after costs. `show_ml_view` is true **only if that
+  best model's return strictly exceeds all three baselines** (ties fail).
+  Otherwise the symbol carries the exact fallback
+  `"No reliable ML edge found"` and the per-symbol API/UI exposes **no** model
+  metrics. The offline JSON report keeps the full comparison table for audit.
+- **Additive API**: `GET /api/ml/report?symbol=SYMBOL` returns the sanitized
+  per-symbol view (full comparison only when `show_ml_view` is true; otherwise
+  fallback message + disclaimer, no metrics). Without `symbol`, returns a
+  summary and sanitized views for all report symbols. Existing routes unchanged.
+- **UI**: AI Analysis page includes a per-symbol "ML research view" section.
+  When proven, it shows best model, OOS accuracy/precision, net return after
+  costs, max drawdown, win rate, trades and baseline comparison; otherwise it
+  shows only `"No reliable ML edge found"` and why. The exact disclaimer appears
+  in the report JSON, API payloads and UI (`DEMO` fixtures are synthetic and
+  explicitly flagged).
+- **Tests**: `tests/test_ml_pipeline.py` (16 tests: future-mutation feature
+  leakage checks, target/tail drop, strict beats equal returns, expanding purged
+  walk-forward splits & train-only fitting, exact cost/drawdown/win-rate math,
+  classification metrics, strict-best-model gate, config validation,
+  3 s spacing/exponential retry/failure isolation/1825-day lookback/existing
+  schema, report JSON safety and API fallback sanitization) and vitest
+  `src/lib/ml.test.tsx` (4 tests: exact disclaimer/fallback hiding metrics,
+  comparison-table rendering, demo isolation, no-edge source). Live local
+  verification on 2026-12-21 (`yahoo`; 52 requested symbols incl. `^NSEI`, 8
+  expanding folds, first/last test `2023-04-10` → `2026-12-07`): 50 symbols
+  evaluated, `TATAMOTORS` returned Yahoo 404 and is honestly reported as
+  insufficient/unavailable; the strict gate showed the comparison view for 6
+  symbols (`LT`, `AXISBANK`, `MAXHEALTH`, `WIPRO`, `NESTLEIND`, `ONGC`) and the
+  exact fallback for the other 44. Best-model counts: logistic regression 20,
+  random forest 16, gradient boosting 14. `reports/ml_model_comparison.json` is
+  computed from fetched data stored in the gitignored local DB; these are
+  historical research results, not forecasts.
 
 ## Tests
 

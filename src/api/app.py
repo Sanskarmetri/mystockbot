@@ -22,6 +22,7 @@ from src.analysis.daily_report import build_daily_report
 from src.analysis.report import AnalysisReport, analysis_series, analyze_symbol
 from src.config import load_config
 from src.logging_utils import get_logger
+from src.ml.report import build_ml_api_payload, load_ml_report
 from src.marketdata.trading_calendar import (
     bar_staleness,
     holidays_from_config,
@@ -406,6 +407,21 @@ def create_app() -> FastAPI:
             raise HTTPException(status_code=400, detail=f"invalid report configuration: {e}")
         except Exception as e:
             raise HTTPException(status_code=500, detail=f"daily report failed: {e}")
+
+    @app.get("/api/ml/report")
+    def ml_report(symbol: str | None = Query(default=None)) -> dict[str, Any]:
+        """Additive: per-symbol ML view only when best model beat all OOS baselines.
+
+        Without ``symbol`` returns a summary + sanitized per-symbol views.
+        A symbol with no proven edge returns the exact message
+        ``"No reliable ML edge found"`` and no model metrics.
+        """
+        cfg = _load_app_config()
+        sym = symbol.strip().upper() if symbol and symbol.strip() else None
+        try:
+            return build_ml_api_payload(load_ml_report(cfg), sym)
+        except Exception as e:
+            raise HTTPException(status_code=500, detail=f"ML report unavailable: {e}")
 
     @app.post("/api/signals/evaluate", response_model=SignalResult)
     def signal_evaluate(body: EvaluateRequest) -> SignalResult:

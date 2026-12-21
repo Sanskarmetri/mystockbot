@@ -11,6 +11,8 @@ import type {
   DailyReportEntry,
   DailyReportResponse,
   HistoryRow,
+  MLMetrics,
+  MLViewResponse,
   MarketStatusItem,
   MarketStatusResponse,
   PaperSnapshot,
@@ -321,6 +323,80 @@ export const demo = {
       provisional_symbols: ['DEMO3'],
       missing_symbols: ['DEMO4'],
       warnings: ['DEMO fixture — synthetic illustrative values only; not real market results.'],
+    });
+  },
+  mlReport: (symbol: string): Promise<MLViewResponse> => {
+    const disclaimer =
+      'Educational analysis, not investment advice. Past performance does not predict future results.';
+    const sym = (symbol || '').trim().toUpperCase();
+    const base: MLViewResponse = {
+      demo: true,
+      symbol: sym || 'UNKNOWN',
+      exchange: 'NSE',
+      available: false,
+      status: 'insufficient_data',
+      show_ml_view: false,
+      message: 'No reliable ML edge found',
+      detail: 'DEMO fixture — no ML edge shown for this symbol.',
+      disclaimer,
+      generated_at: '2026-12-21T12:00:00Z',
+    };
+    if (sym !== 'DEMO') return delay(base);
+    const model = (
+      name: string, ret: number, acc: number, prec: number, dd: number,
+      win: number, trades: number,
+    ): MLMetrics => ({
+      model: name, return_pct: ret, strategy_return_pct: ret,
+      gross_return_pct: ret + 0.2 * trades, cost_pct_per_trade: 0.2,
+      oos_accuracy: acc, oos_precision: prec, max_drawdown_pct: dd,
+      win_rate_pct: win, trades, periods: 90, test_predictions: 180,
+      predicted_positive: Math.round(trades * 4), actual_positive: 80,
+      folds: 4, long_signals_in_schedule: trades,
+    });
+    const baseline = (
+      label: string, ret: number, dd: number, win: number, trades: number,
+    ): MLMetrics => ({
+      label, return_pct: ret, strategy_return_pct: ret,
+      gross_return_pct: ret + 0.2 * trades, cost_pct_per_trade: 0.2,
+      max_drawdown_pct: dd, win_rate_pct: win, trades, periods: trades,
+    });
+    const models: Record<string, MLMetrics> = {
+      logistic_regression: model('logistic_regression', 1.8, 0.51, 0.49, 12.4, 47.6, 31),
+      random_forest: model('random_forest', 6.4, 0.56, 0.54, 8.2, 55.0, 24),
+      gradient_boosting: model('gradient_boosting', 4.9, 0.54, 0.52, 9.1, 52.4, 27),
+    };
+    const baselines: Record<string, MLMetrics> = {
+      rules_engine: baseline('6-rule deterministic engine', 2.1, 10.5, 45.0, 12),
+      buy_and_hold: baseline('Buy & hold', 3.8, 16.3, 0, 1),
+      nifty: baseline('Nifty 50 (^NSEI benchmark)', 2.9, 14.8, 0, 1),
+    };
+    return delay({
+      ...base,
+      available: true,
+      status: 'evaluated',
+      show_ml_view: true,
+      message: 'Best model beat all OOS baselines in this research run.',
+      detail: 'DEMO fixture — synthetic ML comparison for UI preview only.',
+      best_model: 'random_forest',
+      best_model_metrics: models.random_forest,
+      models,
+      baselines,
+      data: {
+        stored_rows: 320, feature_rows: 250, aligned_feature_rows: 250,
+        feature_start_date: '2025-01-02', feature_end_date: '2026-12-18',
+        positive_label_rate: 0.47,
+      },
+      walk_forward: {
+        folds: 4, min_train_days: 120, test_days: 32, gap_days: 10,
+        effective_gap_days: 10, horizon_days: 10, windows: [],
+      },
+      settings: {
+        target_horizon_days: 10, transaction_cost_pct: 0.2,
+        benchmark_symbol: '^NSEI', effective_gap_days: 10, models: Object.keys(models),
+      },
+      first_test_date: '2025-07-01',
+      last_test_date: '2026-12-05',
+      rebalance_periods: 90,
     });
   },
 };

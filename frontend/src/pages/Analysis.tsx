@@ -16,6 +16,7 @@ import {
 } from '../components/ui';
 import { SignalBadge } from '../components/badges';
 import { InstrumentSelect } from '../components/InstrumentSelect';
+import { MLResearchSection } from '../components/MLView';
 
 function ConditionList({
   items,
@@ -173,6 +174,9 @@ export function Analysis() {
               </div>
             )}
           </Section>
+
+          {/* ---- per-symbol ML research view (only when best OOS model beat all baselines) ---- */}
+          <MLResearchSection symbol={sym} exchange={exch} />
 
           {/* ---- rule outcomes ---- */}
           <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
