@@ -23,6 +23,7 @@ from src.config import load_config
 from src.logging_utils import get_logger
 from src.marketdata.trading_calendar import (
     bar_staleness,
+    holidays_from_config,
     is_provisional_bar,
     last_completed_session,
 )
@@ -222,7 +223,8 @@ def create_app() -> FastAPI:
         data = cfg.get("data", {})
         ttl = int(data.get("freshness_ttl_minutes", 1440))
         ref = datetime.now(timezone.utc)
-        last_completed = last_completed_session(ref)
+        holidays = holidays_from_config(cfg)
+        last_completed = last_completed_session(ref, holidays)
         items = []
         for w in storage.list_watch(db):
             latest = storage.get_latest_bar(
@@ -237,7 +239,7 @@ def create_app() -> FastAPI:
                     fresh, stale = "unknown timestamp", True
                 provisional = is_provisional_bar(latest["timestamp"], latest.get("retrieved_at"))
                 try:
-                    td = bar_staleness(latest["timestamp"], ref)
+                    td = bar_staleness(latest["timestamp"], ref, holidays)
                 except Exception:
                     td = {"latest_session": None, "trading_days_behind": None,
                           "stale_vs_trading_day": False}

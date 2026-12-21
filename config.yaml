@@ -72,3 +72,7 @@ refresh:
   spacing_seconds: 3.0       # delay between provider requests (also minimum retry wait)
   max_attempts: 3            # total tries per symbol (initial + 2 retries)
   backoff_seconds: 2.0       # retry wait = max(spacing_seconds, backoff_seconds * 2**(retry-1))
+  # Optional configured NSE holidays merged with built-in NSE_HOLIDAYS.
+  # Entries: {date: "YYYY-MM-DD", name: "..."} — validated at config/startup.
+  # Add the official NSE list to config.yaml each December.
+  extra_holidays: []

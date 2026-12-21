@@ -317,6 +317,7 @@ refresh:
   spacing_seconds: 3.0   # delay between provider requests (also minimum retry wait)
   max_attempts: 3        # total tries per symbol (initial + 2 retries)
   backoff_seconds: 2.0   # retry wait = max(spacing, backoff * 2**(retry-1))
+  extra_holidays: []     # optional {date: "YYYY-MM-DD", name: "..."} entries
 ```
 
 ### Cron (macOS/Linux)
@@ -389,7 +390,16 @@ trading holidays for **2026** (NSE circular NSE/CMTR/71775; weekends handled
 separately; special sessions such as Muhurat trading on Sunday 2026-11-08 are
 not regular EOD sessions and are ignored). Years without a list (e.g. 2027
 until updated) log a warning and treat weekdays as trading days — add the
-next official NSE list each December. Tests inject custom holiday sets.
+next official NSE list each December. Add the official NSE list to config.yaml each December
+as `refresh.extra_holidays` (optional entries
+`{date: "YYYY-MM-DD", name: "..."}`). Configured entries are validated when
+config loads/at startup (bad date formats, malformed entries, duplicate dates
+or overlap with built-ins raise a clear error), merged with the built-in
+`NSE_HOLIDAYS`, and used by the refresh skip, staleness check and
+last-completed-session logic in both refresh and `/api/market/status`. A year
+represented by either the built-in list or configured entries no longer emits
+the unknown-year warning. The shipped `config.yaml` leaves `extra_holidays`
+empty. Tests inject custom holiday sets.
 
 ### Status output additions (`/api/market/status`)
 

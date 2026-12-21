@@ -42,6 +42,7 @@ from src.marketdata.trading_calendar import (
     bar_staleness,
     calendar_years,
     holiday_name,
+    holidays_from_config,
     is_provisional_bar,
     is_trading_day,
     is_weekend,
@@ -100,6 +101,7 @@ def run_refresh(
     ref = now or datetime.now(timezone.utc)
     now_ist = to_ist(ref)
     today = now_ist.date()
+    holidays = holidays_from_config(cfg)  # validates extra_holidays up front
     data_cfg = cfg.get("data", {}) or {}
     refresh_cfg = cfg.get("refresh", {}) or {}
     spacing = _num(refresh_cfg.get("spacing_seconds"), DEFAULT_SPACING_SECONDS)
@@ -123,7 +125,7 @@ def run_refresh(
         "stale_symbols": [],
         "provisional_symbols": [],
         "missing_symbols": [],
-        "last_completed_session": last_completed_session(ref).isoformat(),
+        "last_completed_session": last_completed_session(ref, holidays).isoformat(),
         "warnings": [],
     }
 
@@ -133,22 +135,23 @@ def run_refresh(
             return _skip(report, lg, "weekend", today.strftime("%A"),
                          f"EOD refresh SKIPPED: {today.isoformat()} is a {today.strftime('%A')} "
                          f"(weekend, NSE closed) — no fetch performed; not an error.")
-        name = holiday_name(today)
+        name = holiday_name(today, holidays)
         if name:
             return _skip(report, lg, "nse_holiday", name,
                          f"EOD refresh SKIPPED: {today.isoformat()} is an NSE trading holiday "
                          f"({name}) — no fetch performed; not an error.")
-    elif is_weekend(today) or holiday_name(today):
-        detail = holiday_name(today) or today.strftime("%A weekend")
+    elif is_weekend(today) or holiday_name(today, holidays):
+        detail = holiday_name(today, holidays) or today.strftime("%A weekend")
         lg.info("EOD refresh FORCED on %s (%s) — running despite market closure.", today, detail)
 
-    if today.year not in calendar_years():
+    if today.year not in calendar_years(holidays):
         msg = (f"no NSE holiday calendar loaded for {today.year} — weekday holidays are not "
-               f"detected; update NSE_HOLIDAYS in src/marketdata/trading_calendar.py")
+               f"detected; add the official list to refresh.extra_holidays in config.yaml "
+               f"or update NSE_HOLIDAYS in src/marketdata/trading_calendar.py")
         report["warnings"].append(msg)
         lg.warning(msg)
 
-    if now_ist.time() < NSE_CLOSE and is_trading_day(today):
+    if now_ist.time() < NSE_CLOSE and is_trading_day(today, holidays):
         msg = (f"running at {now_ist.strftime('%H:%M')} IST, before the 15:30 IST NSE close — "
                f"today's bar is provisional (marked, and corrected by the post-close refresh)")
         report["warnings"].append(msg)
@@ -223,7 +226,7 @@ def run_refresh(
         report["status"] = "failed"
 
     # ---- 3. Staleness + provisional check after the run ----
-    last_completed = last_completed_session(ref)
+    last_completed = last_completed_session(ref, holidays)
     report["last_completed_session"] = last_completed.isoformat()
     for w in symbols:
         sym = str((w or {}).get("symbol", "")).strip().upper()
@@ -238,7 +241,7 @@ def run_refresh(
             lg.warning(msg)
             continue
         try:
-            st = bar_staleness(latest["timestamp"], ref)
+            st = bar_staleness(latest["timestamp"], ref, holidays)
         except (TypeError, ValueError) as e:
             report["missing_symbols"].append(sym)
             msg = f"STALENESS: {sym} {exch} latest timestamp {latest.get('timestamp')!r} unreadable ({e})"
@@ -299,7 +302,10 @@ def main(
                         help="Run even on weekends/NSE holidays (explicit override, logged)")
     args = parser.parse_args(argv)
 
-    cfg = load_config(args.config)
+    try:
+        cfg = load_config(args.config)
+    except (FileNotFoundError, ValueError) as e:
+        parser.error(str(e))
     logging_cfg = cfg.get("logging", {}) or {}
     log = get_logger(
         LOGGER_NAME,

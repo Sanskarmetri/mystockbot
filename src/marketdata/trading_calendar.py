@@ -19,6 +19,7 @@ Definitions used across the refresh job, API status and engine warnings:
 """
 from __future__ import annotations
 
+import re
 from collections.abc import Iterable, Mapping
 from datetime import date, datetime, time, timedelta, timezone
 from typing import Any
@@ -53,6 +54,86 @@ NSE_HOLIDAYS: dict[date, str] = {
 }
 
 HolidaySpec = Mapping[date, str] | Iterable[date] | None
+_ISO_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+
+
+def parse_extra_holidays(entries: Any) -> dict[date, str]:
+    """Validate ``refresh.extra_holidays`` from config.yaml into a date map.
+
+    Accepts None/empty list -> {}. Each entry must be a mapping with a strict
+    ``YYYY-MM-DD`` ``date`` and a non-empty ``name``. Bad entry shapes, bad
+    dates, duplicate dates and dates already in the built-in NSE list raise a
+    clear ``ValueError`` (validated at config load / startup, never mid-run).
+    """
+    if entries is None:
+        return {}
+    if isinstance(entries, (str, bytes, Mapping)) or not isinstance(entries, Iterable):
+        raise ValueError(
+            "refresh.extra_holidays must be a list of {date: 'YYYY-MM-DD', name: '...'} entries"
+        )
+    out: dict[date, str] = {}
+    for i, entry in enumerate(entries):
+        where = f"refresh.extra_holidays[{i}]"
+        if not isinstance(entry, Mapping):
+            raise ValueError(f"{where}: expected a mapping with 'date' and 'name'")
+        extra_keys = set(entry) - {"date", "name"}
+        if extra_keys:
+            raise ValueError(f"{where}: unknown key(s): {', '.join(sorted(map(str, extra_keys)))}")
+        raw_date = entry.get("date")
+        if not isinstance(raw_date, str) or not _ISO_DATE_RE.match(raw_date.strip()):
+            raise ValueError(f"{where}: invalid date {raw_date!r}; expected YYYY-MM-DD")
+        try:
+            day = date.fromisoformat(raw_date.strip())
+        except ValueError as e:
+            raise ValueError(f"{where}: invalid date {raw_date!r}: {e}") from e
+        raw_name = entry.get("name")
+        if not isinstance(raw_name, str) or not raw_name.strip():
+            raise ValueError(f"{where}: 'name' must be a non-empty string")
+        if day in out:
+            raise ValueError(f"{where}: duplicate holiday date {day.isoformat()}")
+        if day in NSE_HOLIDAYS:
+            raise ValueError(
+                f"{where}: {day.isoformat()} already exists in built-in NSE_HOLIDAYS "
+                f"({NSE_HOLIDAYS[day]})"
+            )
+        out[day] = raw_name.strip()
+    return out
+
+
+def merge_holidays(extra: Mapping[date, str] | Iterable[date] | None = None) -> dict[date, str]:
+    """Built-in NSE_HOLIDAYS merged with extra configured holidays.
+
+    Duplicate dates across the two sources raise ``ValueError`` (no silent
+    overwrite). Returns a fresh dict; built-in data is never mutated.
+    """
+    merged = dict(NSE_HOLIDAYS)
+    if extra is None:
+        return merged
+    if isinstance(extra, Mapping):
+        items = extra.items()
+    else:
+        items = ((d, "holiday") for d in extra)
+    for day, name in items:
+        if day in merged:
+            raise ValueError(
+                f"duplicate holiday date {day.isoformat()} (already {merged[day]!r}; "
+                f"got {name!r})"
+            )
+        merged[day] = name
+    return merged
+
+
+def extra_holidays_from_config(cfg: Mapping[str, Any]) -> dict[date, str]:
+    """Validated configured extra holidays from ``cfg['refresh']['extra_holidays']``."""
+    refresh_cfg = cfg.get("refresh") or {}
+    if not isinstance(refresh_cfg, Mapping):
+        raise ValueError("refresh section must be a mapping")
+    return parse_extra_holidays(refresh_cfg.get("extra_holidays"))
+
+
+def holidays_from_config(cfg: Mapping[str, Any]) -> dict[date, str]:
+    """Built-in + configured NSE holidays for refresh/status calendar math."""
+    return merge_holidays(extra_holidays_from_config(cfg))
 
 
 def to_ist(value: datetime | str) -> datetime:
@@ -74,9 +155,9 @@ def _holiday_map(holidays: HolidaySpec) -> Mapping[date, str]:
     return {d: "holiday" for d in holidays}
 
 
-def calendar_years() -> list[int]:
-    """Years covered by the built-in NSE holiday list."""
-    return sorted({d.year for d in NSE_HOLIDAYS})
+def calendar_years(holidays: HolidaySpec = None) -> list[int]:
+    """Years covered by the built-in (or supplied/merged) holiday map."""
+    return sorted({d.year for d in _holiday_map(holidays)})
 
 
 def is_weekend(day: date) -> bool:

@@ -7,6 +7,8 @@ from typing import Any
 
 import yaml
 
+from src.marketdata.trading_calendar import extra_holidays_from_config
+
 DEFAULT_CONFIG_PATH = Path(__file__).resolve().parent.parent / "config.yaml"
 
 
@@ -16,6 +18,10 @@ def load_config(path: str | os.PathLike | None = None) -> dict[str, Any]:
         raise FileNotFoundError(f"Config not found: {cfg_path}")
     with open(cfg_path, "r", encoding="utf-8") as f:
         cfg: dict[str, Any] = yaml.safe_load(f) or {}
+    try:
+        extra_holidays_from_config(cfg)
+    except ValueError as e:
+        raise ValueError(f"invalid config {cfg_path}: {e}") from e
 
     # Minimal env overrides (explicit, no secrets).
     # Example: MYSTOCKBOT_CAPITAL=100000
