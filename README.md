@@ -220,7 +220,10 @@ Timestamps are exchange instants stored as UTC. Yahoo null placeholders
   `server error…`, `network error…`); malformed rows are skipped with
   warnings. Missing observations are NEVER filled or fabricated.
 - Duplicate `(symbol, exchange, source, frequency, timestamp)` rows are
-  ignored by SQLite primary key.
+  ignored by SQLite primary key. Exception: the **2 most recent sessions
+  per symbol** are upserted on re-fetch, so a partial bar saved before the
+  NSE close (3:30 PM IST) is corrected instead of being locked in forever;
+  older rows are never overwritten (no schema change, no migration).
 - Freshness TTL default 1440 min (24 h) suits EOD data; anything older shows
   STALE in the dashboard. Stale data is research history, not a live quote.
 

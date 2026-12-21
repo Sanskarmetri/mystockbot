@@ -170,6 +170,32 @@ def log_event(level: str, message: str, db_path: str | Path = "data/mystockbot.d
 
 
 # Market bars (Phase 2: validated OHLCV observations, deduped by PK)
+# The most recent sessions per symbol are corrected on re-fetch: a bar saved
+# before the exchange close would otherwise be permanent (PK insert-only).
+_UPSERT_WINDOW = 2
+
+
+def _parse_stamp(ts: str) -> datetime | None:
+    """Parse a stored timestamp for ordering; None if unparseable."""
+    try:
+        dt = datetime.fromisoformat(ts)
+    except (TypeError, ValueError):
+        return None
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+    return dt
+
+
+def _recent_sessions(stamps: set[str], n: int = _UPSERT_WINDOW) -> set[str]:
+    """The n most recent distinct timestamps (daily bars: one per session)."""
+    parsed = {s: _parse_stamp(s) for s in stamps}
+    if all(v is not None for v in parsed.values()):
+        return set(sorted(stamps, key=lambda s: parsed[s], reverse=True)[:n])  # type: ignore[arg-type]
+    # Unparseable/mixed formats: fall back to ISO-string ordering (consistent
+    # within a source group).
+    return set(sorted(stamps, reverse=True)[:n])
+
+
 def _bar_to_row(bar: Any) -> tuple:
     if hasattr(bar, "model_dump"):
         d = bar.model_dump(mode="json")
@@ -192,20 +218,53 @@ def _bar_to_row(bar: Any) -> tuple:
 
 
 def save_bars(bars: list[Any], db_path: str | Path = "data/mystockbot.db") -> int:
-    """Insert bars with INSERT OR IGNORE (PK dedupes). Returns new-row count."""
+    """Persist bars, correcting only the most recent sessions per symbol.
+
+    For each (symbol, exchange, source, frequency) group, the 2 most recent
+    sessions across stored + incoming rows are UPSERTed (OHLCV and
+    retrieved_at overwritten with the newly fetched values) so a partial bar
+    fetched before the NSE close is replaced instead of being locked in by
+    the primary key. Older rows remain INSERT OR IGNORE and are never
+    overwritten. Schema and primary key are unchanged (no migration).
+
+    Returns the number of newly inserted rows; updates are not counted, so
+    a pure re-save of existing sessions still returns 0.
+    """
     if not bars:
         return 0
     init_db(db_path)
     rows = [_bar_to_row(b) for b in bars]
     with _connect(db_path) as conn:
         before = conn.execute("SELECT COUNT(*) AS n FROM market_bars").fetchone()["n"]
-        conn.executemany(
-            """INSERT OR IGNORE INTO market_bars
+        groups: dict[tuple[str, str, str, str], list[tuple]] = {}
+        for r in rows:
+            groups.setdefault((r[0], r[1], r[8], r[9]), []).append(r)
+        insert_sql = """INSERT OR IGNORE INTO market_bars
                (symbol, exchange, timestamp, open, high, low, close, volume,
                 source, frequency, retrieved_at)
-               VALUES (?,?,?,?,?,?,?,?,?,?,?)""",
-            rows,
-        )
+               VALUES (?,?,?,?,?,?,?,?,?,?,?)"""
+        upsert_sql = """INSERT INTO market_bars
+               (symbol, exchange, timestamp, open, high, low, close, volume,
+                source, frequency, retrieved_at)
+               VALUES (?,?,?,?,?,?,?,?,?,?,?)
+               ON CONFLICT(symbol, exchange, source, frequency, timestamp)
+               DO UPDATE SET open=excluded.open, high=excluded.high,
+                low=excluded.low, close=excluded.close,
+                volume=excluded.volume, retrieved_at=excluded.retrieved_at"""
+        for (sym, exch, src, freq), group in groups.items():
+            existing = conn.execute(
+                "SELECT timestamp FROM market_bars"
+                " WHERE symbol=? AND exchange=? AND source=? AND frequency=?",
+                (sym, exch, src, freq),
+            ).fetchall()
+            stamps = {r[2] for r in group} | {e[0] for e in existing}
+            window = _recent_sessions(stamps)
+            recent = [r for r in group if r[2] in window]
+            older = [r for r in group if r[2] not in window]
+            if older:
+                conn.executemany(insert_sql, older)
+            if recent:
+                conn.executemany(upsert_sql, recent)
         conn.commit()
         after = conn.execute("SELECT COUNT(*) AS n FROM market_bars").fetchone()["n"]
     return int(after - before)
