@@ -16,6 +16,7 @@ from pydantic import BaseModel, Field
 
 from src import storage
 from src.analysis import indicators as ind
+from src.marketdata.trading_calendar import is_provisional_bar, provisional_warning
 from src.validation import PriceBar, freshness_label, is_stale
 
 DISCLAIMER = (
@@ -222,6 +223,30 @@ def analyze_bars(
     return report
 
 
+def _mark_provisional(report: AnalysisReport, rows: list[dict[str, Any]]) -> None:
+    """Append a provisional-bar warning when the latest valid bar was fetched
+    before 3:30 PM IST on its own session date.
+
+    Annotation only: indicators, data gates and signal logic are unchanged.
+    """
+    if report.latest_timestamp is None:
+        return
+    for r in rows:
+        ts = r.get("timestamp")
+        try:
+            ts_dt = ts if isinstance(ts, datetime) else datetime.fromisoformat(str(ts))
+        except (TypeError, ValueError):
+            continue
+        if ts_dt.tzinfo is None:
+            ts_dt = ts_dt.replace(tzinfo=timezone.utc)
+        if ts_dt != report.latest_timestamp:
+            continue
+        retrieved_at = r.get("retrieved_at")
+        if is_provisional_bar(report.latest_timestamp, retrieved_at):
+            report.warnings.append(provisional_warning(report.latest_timestamp, retrieved_at))
+        return
+
+
 def analyze_symbol(
     symbol: str,
     exchange: str = "NSE",
@@ -232,13 +257,19 @@ def analyze_symbol(
     limit: int = 400,
     **params: Any,
 ) -> AnalysisReport:
-    """Load stored bars from SQLite and analyze. No network, no Streamlit."""
+    """Load stored bars from SQLite and analyze. No network, no Streamlit.
+
+    The latest bar is marked provisional in `warnings` if it was fetched
+    before the NSE close on its own session date (see trading_calendar).
+    """
     rows = storage.get_bars(symbol, exchange, source, frequency, limit, db_path)
-    return analyze_bars(
+    report = analyze_bars(
         rows, symbol=symbol.strip().upper(), exchange=exchange,
         source=source or "", frequency=frequency,
         ttl_minutes=ttl_minutes, **params,
     )
+    _mark_provisional(report, rows)
+    return report
 
 
 def analysis_series(

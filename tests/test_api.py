@@ -85,6 +85,104 @@ def test_market_status(client):
     assert s["items"][0]["freshness"] and "close" in s["items"][0]
 
 
+def _status_bar(symbol, ts, close, source):
+    from src.validation import PriceBar
+    return PriceBar(symbol=symbol, exchange="NSE", timestamp=ts,
+                    open=close - 1.0, high=close + 2.0, low=close - 2.0,
+                    close=close, volume=5000, source=source, frequency="1d")
+
+
+def _set_retrieved_at(db, iso, symbol):
+    import sqlite3
+    conn = sqlite3.connect(db)
+    try:
+        conn.execute("UPDATE market_bars SET retrieved_at=? WHERE symbol=?", (iso, symbol))
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def test_market_status_additive_fields_and_provisional(client):
+    import os
+    from src import storage
+    client.post("/api/watchlist", json={"symbol": "P"})
+    db = os.environ["MYSTOCKBOT_DB"]
+    src = client.app_cfg_source
+    session_ts = datetime(2026, 12, 18, 3, 45, tzinfo=timezone.utc)  # 09:15 IST
+    storage.save_bars([_status_bar("P", session_ts, 104.0, src)], db)
+    # Fetched 12:00 IST on its own session date (before the 15:30 IST close).
+    _set_retrieved_at(db, "2026-12-18T12:00:00+05:30", "P")
+
+    body = client.get("/api/market/status").json()
+    assert body["provider"] == "yahoo"
+    item = body["items"][0]
+    # Existing item contract keys are all still present...
+    for key in ("symbol", "exchange", "has_data", "close", "timestamp", "source",
+                "frequency", "freshness", "stale"):
+        assert key in item
+    # ...plus additive fields only.
+    assert item["provisional"] is True
+    assert item["latest_session"] == "2026-12-18"
+    assert isinstance(item["stale_vs_trading_day"], bool)
+    assert isinstance(item["trading_days_behind"], int)
+    assert body["provisional_symbols"] == ["P"]
+    assert isinstance(body["last_completed_session"], str)
+    assert body["stale_symbols"] == []
+    assert body["stale_vs_trading_day"] is False
+
+    # Re-fetched after the 15:30 IST close on its session date -> final.
+    _set_retrieved_at(db, "2026-12-18T16:20:00+05:30", "P")
+    body = client.get("/api/market/status").json()
+    assert body["items"][0]["provisional"] is False
+    assert body["provisional_symbols"] == []
+
+
+def test_market_status_no_data_items_have_additive_fields(client):
+    client.post("/api/watchlist", json={"symbol": "EMPTY"})
+    item = client.get("/api/market/status").json()["items"][0]
+    assert item["has_data"] is False and item["freshness"] == "no data"
+    assert item["provisional"] is False and item["stale_vs_trading_day"] is False
+    assert item["latest_session"] is None and item["trading_days_behind"] is None
+
+
+def test_market_status_staleness_flag_and_warning(client, caplog):
+    import logging
+    import os
+    from src import storage
+    from src.marketdata.trading_calendar import (
+        IST, NSE_CLOSE, last_completed_session, previous_trading_day,
+    )
+    client.post("/api/watchlist", json={"symbol": "NEW"})
+    client.post("/api/watchlist", json={"symbol": "OLD"})
+    db = os.environ["MYSTOCKBOT_DB"]
+    src = client.app_cfg_source
+    last = last_completed_session(datetime.now(timezone.utc))
+    older = previous_trading_day(last)  # one completed NSE session behind
+
+    def _bar(sym, day):
+        ts = datetime.combine(day, NSE_CLOSE, tzinfo=IST).astimezone(timezone.utc)
+        return _status_bar(sym, ts, 101.0, src)
+
+    storage.save_bars([_bar("NEW", last), _bar("OLD", older)], db)
+
+    with caplog.at_level(logging.WARNING, logger="mystockbot.api"):
+        body = client.get("/api/market/status").json()
+
+    items = {i["symbol"]: i for i in body["items"]}
+    assert items["NEW"]["stale_vs_trading_day"] is False
+    assert items["NEW"]["trading_days_behind"] == 0
+    assert items["NEW"]["latest_session"] == last.isoformat()
+    assert items["OLD"]["stale_vs_trading_day"] is True
+    assert items["OLD"]["trading_days_behind"] == 1
+    assert items["OLD"]["latest_session"] == older.isoformat()
+    assert body["last_completed_session"] == last.isoformat()
+    assert body["stale_vs_trading_day"] is True
+    assert body["stale_symbols"] == ["OLD"]
+    warned = [r.getMessage() for r in caplog.records
+              if r.levelno == logging.WARNING and "staleness" in r.getMessage().lower()]
+    assert warned and "OLD" in warned[0] and last.isoformat() in warned[0]
+
+
 def test_analysis_insufficient_and_series(client):
     _seed(client, n=5)
     a = client.get("/api/analysis?symbol=T").json()

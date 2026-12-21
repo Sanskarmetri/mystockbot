@@ -105,6 +105,17 @@ export function Dashboard() {
           />
           <StatusChip label="Mode" value="Daily EOD — not live" tone="warn" />
         </div>
+        {status.data?.stale_symbols && status.data.stale_symbols.length > 0 && (
+          <p className="mt-3 rounded-lg border border-caution-300/25 bg-caution-300/[0.06] px-3 py-2 text-xs leading-relaxed text-caution-200">
+            Staleness warning: {status.data.stale_symbols.join(', ')}{' '}
+            {status.data.stale_symbols.length === 1 ? 'is' : 'are'} at least one completed NSE trading
+            day behind
+            {status.data.last_completed_session
+              ? ` the last completed session (${status.data.last_completed_session})`
+              : ''}
+            . Run the daily EOD refresh.
+          </p>
+        )}
       </div>
 
       {status.loading && <SkeletonMetrics />}
@@ -178,7 +189,16 @@ export function Dashboard() {
                         sub={change === null ? 'needs 2 stored closes' : 'vs previous close'}
                       />
                       <Metric label="Bars stored" value={String(bars.data?.count ?? '…')} sub="daily observations" />
-                      <Metric label="Freshness" value={sel ? (sel.stale ? 'Stale' : 'Fresh') : '—'} sub={sel?.freshness ?? ''} tone={sel?.stale ? 'warn' : 'neutral'} />
+                      <Metric
+                        label="Freshness"
+                        value={sel ? (sel.stale ? 'Stale' : sel.provisional ? 'Provisional' : 'Fresh') : '—'}
+                        sub={
+                          sel?.provisional && !sel.stale
+                            ? 'fetched before the 15:30 IST close'
+                            : (sel?.freshness ?? '')
+                        }
+                        tone={sel?.stale || sel?.provisional ? 'warn' : 'neutral'}
+                      />
                     </div>
 
                     {bars.loading && <SkeletonRows rows={4} />}
@@ -209,6 +229,12 @@ export function Dashboard() {
                         title="No bars in storage"
                         body={bars.data.notice || 'Fetch history to populate this chart.'}
                       />
+                    )}
+                    {sel?.provisional && (
+                      <p className="mt-4 rounded-lg border border-pulse-400/25 bg-pulse-400/[0.05] px-3 py-2 text-xs leading-relaxed text-pulse-300">
+                        Provisional bar — fetched before the 15:30 IST NSE close on its own session
+                        date; values may be revised. The next post-close EOD refresh overwrites it.
+                      </p>
                     )}
                     <div className="mt-4">
                       <DataNote />
@@ -321,7 +347,12 @@ export function Dashboard() {
                             {i.close != null ? `₹${fmtNum(i.close)}` : '—'}
                           </td>
                           <td className="px-3 py-2.5">
-                            <FreshBadge freshness={i.freshness} stale={i.stale} hasData={i.has_data} />
+                            <FreshBadge
+                              freshness={i.freshness}
+                              stale={i.stale}
+                              hasData={i.has_data}
+                              provisional={i.provisional}
+                            />
                           </td>
                         </tr>
                       ))}

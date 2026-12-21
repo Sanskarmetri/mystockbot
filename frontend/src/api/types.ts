@@ -18,6 +18,22 @@ export interface MarketStatusItem {
   frequency: string;
   freshness: string;
   stale: boolean;
+  /** Additive: latest bar fetched before 15:30 IST on its own session date. */
+  provisional?: boolean;
+  /** Additive: latest bar is >= 1 completed NSE session behind. */
+  stale_vs_trading_day?: boolean;
+  latest_session?: string | null;
+  trading_days_behind?: number | null;
+}
+
+export interface MarketStatusResponse {
+  provider: string;
+  items: MarketStatusItem[];
+  /** Additive top-level fields (optional for backward compatibility). */
+  last_completed_session?: string;
+  stale_vs_trading_day?: boolean;
+  stale_symbols?: string[];
+  provisional_symbols?: string[];
 }
 
 export interface Bar {

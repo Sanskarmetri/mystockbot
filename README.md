@@ -92,6 +92,10 @@ app.py (Streamlit) reads/writes the same modules and tables — kept intact.
 - `src/marketdata/yahoo.py` — Yahoo chart-API provider (read-only, verified 2026-10-13)
 - `src/marketdata/http.py` — shared HTTP error classification (blocked/empty/rate-limit/server/network)
 - `src/marketdata/service.py` — fetch-and-store orchestration (no strategy logic)
+- `src/marketdata/trading_calendar.py` — IST close times, 2026 NSE holiday
+  calendar, provisional-bar + trading-day staleness helpers (pure, no network)
+- `src/refresh.py` — daily EOD refresh CLI (`python -m src.refresh`): weekday/
+  holiday guard, spacing, retries with backoff, staleness + provisional warnings
 - `src/analysis/indicators.py` — deterministic SMA/RSI/MACD/ATR/volume math (pandas/numpy)
 - `src/analysis/report.py` — typed `AnalysisReport`, freshness + warnings (no Streamlit)
 - `src/strategy/models.py` — `StrategyConfig`, `Position`, `PortfolioContext`,
@@ -224,6 +228,15 @@ Timestamps are exchange instants stored as UTC. Yahoo null placeholders
   per symbol** are upserted on re-fetch, so a partial bar saved before the
   NSE close (3:30 PM IST) is corrected instead of being locked in forever;
   older rows are never overwritten (no schema change, no migration).
+- **Provisional bars**: a bar whose `retrieved_at` is before 15:30 IST on
+  its *own* session date was captured mid-session and may be revised. The
+  API status marks it `provisional: true`, the engine adds a
+  `PROVISIONAL BAR:` warning (signal logic unchanged), and the UI labels it
+  "Provisional"; the post-close refresh overwrites it via the recent-2 upsert.
+- **Staleness vs the NSE calendar**: if the latest bar is at least one
+  completed NSE trading day behind the last completed session (close 15:30
+  IST, weekends + NSE holidays excluded), `/api/market/status` sets
+  `stale_vs_trading_day` / `stale_symbols` and a warning is logged.
 - Freshness TTL default 1440 min (24 h) suits EOD data; anything older shows
   STALE in the dashboard. Stale data is research history, not a live quote.
 
@@ -255,6 +268,140 @@ dashboard/analysis queries. Env overrides: `MYSTOCKBOT_CAPITAL`, `MYSTOCKBOT_DB`
 3. Success = validated `PriceBar` rows in `market_bars`; anything else
    (HTML/empty/timeout) must appear under errors with zero new rows.
    Do not claim fetching works unless step 1 or 2 shows stored bars.
+
+## Scheduled daily EOD refresh
+
+`python -m src.refresh` (`src/refresh.py`) fetches the full default
+watchlist from `config.yaml` through the configured provider (default
+`yahoo`, 180-day lookback) via the existing `fetch_and_store` →
+`storage.save_bars` path, so the 2-most-recent-sessions upsert still applies.
+Schedule it **weekdays at 16:15 IST** (after the 15:30 IST NSE close).
+
+- **Weekends + NSE holidays are skipped**, logged clearly
+  (`EOD refresh SKIPPED: 2026-12-25 is an NSE trading holiday (Christmas) —
+  no fetch performed; not an error.`) with exit code 0, no provider call and
+  no DB write. `--force` explicitly overrides the skip (logged).
+- **Spacing + retries**: `refresh.spacing_seconds` (default 3 s) between
+  every provider request; each symbol gets `refresh.max_attempts` (default
+  3) total attempts with exponential backoff
+  `max(spacing_seconds, backoff_seconds * 2**(retry-1))` (default backoff
+  2 s → 3 s spacing gives waits 3 s, 4 s; backoff 5 s gives 5 s, 10 s).
+- **Partial failure isolation**: a symbol that still fails is logged
+  (`ERROR … continuing with remaining symbols`) and reported; remaining
+  symbols are still fetched. Exit code 0 = ok or skipped, 1 = failed or
+  partial failure.
+- **Staleness check**: after the run each symbol's latest stored session is
+  compared with the last completed NSE session; any symbol ≥ 1 completed
+  trading day behind is logged as a `WARNING` and listed in
+  `stale_symbols` / `warnings` of the report.
+- **Provisional check**: if the latest bar was fetched before 15:30 IST on
+  its own session date, a `WARNING` is logged and the symbol appears under
+  `provisional_symbols` (also logged when refreshing before the close).
+- **Signal logic is never changed** by either marker; staleness/provisional
+  are annotations (engine warnings + API status fields + UI labels only).
+
+Manual run:
+
+```bash
+source .venv/bin/activate
+python -m src.refresh                     # skips weekends/NSE holidays, fetches all 5
+python -m src.refresh --force             # explicit override on a closed day
+python -m src.refresh --now 2026-12-21T16:15:00+05:30   # clock override (testing)
+python -m src.refresh --db data/mystockbot.db --config config.yaml
+```
+
+`config.yaml → refresh:`:
+
+```yaml
+refresh:
+  spacing_seconds: 3.0   # delay between provider requests (also minimum retry wait)
+  max_attempts: 3        # total tries per symbol (initial + 2 retries)
+  backoff_seconds: 2.0   # retry wait = max(spacing, backoff * 2**(retry-1))
+```
+
+### Cron (macOS/Linux)
+
+macOS cron fires in the machine's local timezone — if the Mac is on IST use
+`15 16 * * 1-5` directly; otherwise convert 16:15 IST (= 10:45 UTC — India
+has no DST) to local time, or use a cron daemon that honours
+`CRON_TZ=Asia/Kolkata`. The script always evaluates the IST date itself, so
+weekends/holidays are still skipped correctly.
+
+```cron
+15 16 * * 1-5 cd /Users/you/mystockbot && .venv/bin/python -m src.refresh >> logs/refresh-cron.log 2>&1
+```
+
+Install with `crontab -e`. Replace `/Users/you/mystockbot` with the project path.
+
+### launchd (macOS)
+
+Save as `~/Library/LaunchAgents/com.mystockbot.eod-refresh.plist` (replace
+`/Users/you/mystockbot`; `StartCalendarInterval` uses the Mac's local
+timezone — `Hour 16, Minute 15` is correct when the Mac is on IST, otherwise
+convert 16:15 IST = 10:45 UTC). launchd needs one dict per weekday
+(`Weekday` 1=Monday … 5=Friday):
+
+```xml
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>com.mystockbot.eod-refresh</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/Users/you/mystockbot/.venv/bin/python</string>
+    <string>-m</string><string>src.refresh</string>
+  </array>
+  <key>WorkingDirectory</key><string>/Users/you/mystockbot</string>
+  <key>StartCalendarInterval</key>
+  <array>
+    <dict><key>Weekday</key><integer>1</integer><key>Hour</key><integer>16</integer><key>Minute</key><integer>15</integer></dict>
+    <dict><key>Weekday</key><integer>2</integer><key>Hour</key><integer>16</integer><key>Minute</key><integer>15</integer></dict>
+    <dict><key>Weekday</key><integer>3</integer><key>Hour</key><integer>16</integer><key>Minute</key><integer>15</integer></dict>
+    <dict><key>Weekday</key><integer>4</integer><key>Hour</key><integer>16</integer><key>Minute</key><integer>15</integer></dict>
+    <dict><key>Weekday</key><integer>5</integer><key>Hour</key><integer>16</integer><key>Minute</key><integer>15</integer></dict>
+  </array>
+  <key>StandardOutPath</key><string>/Users/you/mystockbot/logs/refresh-launchd.log</string>
+  <key>StandardErrorPath</key><string>/Users/you/mystockbot/logs/refresh-launchd.log</string>
+</dict>
+</plist>
+```
+
+Load/unload:
+
+```bash
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.mystockbot.eod-refresh.plist
+# reload after edits:
+launchctl bootout gui/$(id -u)/com.mystockbot.eod-refresh
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.mystockbot.eod-refresh.plist
+```
+
+The script logs to `logs/mystockbot.log` (and console → cron/launchd log).
+If the Mac is asleep at 16:15 IST the trigger may be delayed or missed
+depending on the scheduler; the staleness warning in the next refresh or
+`/api/market/status` check surfaces any missed session, and `python -m
+src.refresh` can be run manually any time.
+
+### NSE holiday calendar
+
+`src/marketdata/trading_calendar.py` embeds the 15 NSE equity full-day
+trading holidays for **2026** (NSE circular NSE/CMTR/71775; weekends handled
+separately; special sessions such as Muhurat trading on Sunday 2026-11-08 are
+not regular EOD sessions and are ignored). Years without a list (e.g. 2027
+until updated) log a warning and treat weekdays as trading days — add the
+next official NSE list each December. Tests inject custom holiday sets.
+
+### Status output additions (`/api/market/status`)
+
+Existing response keys are unchanged; only additive fields:
+
+- per item: `provisional`, `stale_vs_trading_day`, `latest_session`,
+  `trading_days_behind`
+- top level: `last_completed_session`, `stale_vs_trading_day` (true if any
+  symbol is flagged), `stale_symbols`, `provisional_symbols`
+
+The React Dashboard shows a staleness warning banner and a provisional-bar
+note; Freshness badges in Dashboard/Markets/Watchlist show "Provisional".
 
 ## Technical analysis (`src/analysis/`)
 
@@ -356,6 +503,19 @@ Provider-hardening tests (all responses mocked, offline):
   bot-check page, empty body, HTTP 429/5xx, timeouts, malformed payloads,
   symbol mapping, range grid, provider factory; asserts zero bars on every
   invalid response
+
+Scheduled-refresh + bar-quality tests (offline, tmp DB):
+- `test_bar_upsert.py` — partial bar corrected on re-fetch (2 most recent
+  sessions per symbol), older rows never overwritten, row counts unchanged
+- `test_trading_calendar.py` — IST conversion, 15:30 close boundary, 2026 NSE
+  holidays, weekends, provisional-bar boundaries, staleness vs completed sessions
+- `test_refresh.py` — spacing/lookback/storage reuse, retry + exponential
+  backoff, partial-failure isolation, weekend/holiday skip (+ `--force`),
+  staleness + provisional warnings, CLI exit codes
+- `test_provisional_engine.py` — provisional warning on analysis/engine with
+  identical signal output, latest-bar-only rule, missing fetched-time handling
+- `test_api.py` additions — additive `/api/market/status` fields, provisional
+  flag, staleness flag + warning log
 
 ## Safety
 

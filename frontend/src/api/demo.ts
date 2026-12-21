@@ -10,6 +10,7 @@ import type {
   BarsResponse,
   HistoryRow,
   MarketStatusItem,
+  MarketStatusResponse,
   SafeConfig,
   SeriesResponse,
   SignalResult,
@@ -53,7 +54,7 @@ export const demo = {
   flag: true as const,
   watchlist: () =>
     delay({ watchlist: [{ symbol: 'DEMO', exchange: 'NSE', added_at: ts(0) }] as WatchItem[] }),
-  marketStatus: () =>
+  marketStatus: (): Promise<MarketStatusResponse> =>
     delay({
       provider: 'demo',
       items: [
@@ -61,8 +62,14 @@ export const demo = {
           symbol: 'DEMO', exchange: 'NSE', has_data: true, close: C[C.length - 1],
           timestamp: ts(C.length - 1), source: 'demo', frequency: '1d',
           freshness: 'demo fixture (not real)', stale: true,
+          provisional: false, stale_vs_trading_day: false,
+          latest_session: null, trading_days_behind: null,
         },
       ] as MarketStatusItem[],
+      last_completed_session: undefined,
+      stale_vs_trading_day: false,
+      stale_symbols: [],
+      provisional_symbols: [],
     }),
   bars: (): Promise<BarsResponse> =>
     delay({

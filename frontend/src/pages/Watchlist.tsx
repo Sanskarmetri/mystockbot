@@ -206,7 +206,12 @@ export function Watchlist() {
                                 : `${ch >= 0 ? '+' : ''}${ch.toFixed(2)}%`}
                           </td>
                           <td className="px-3 py-3">
-                            <FreshBadge freshness={i.freshness} stale={i.stale} hasData={i.has_data} />
+                            <FreshBadge
+                              freshness={i.freshness}
+                              stale={i.stale}
+                              hasData={i.has_data}
+                              provisional={i.provisional}
+                            />
                           </td>
                           <td className="px-3 py-3">
                             {sig ? (

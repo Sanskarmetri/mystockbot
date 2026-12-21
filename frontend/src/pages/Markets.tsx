@@ -133,7 +133,14 @@ export function Markets() {
             <div className="flex items-baseline gap-3">
               <h2 className="text-2xl font-semibold tracking-tight text-mist-100">{sym}</h2>
               <span className="text-sm text-mist-500">{exch}</span>
-              {sel && <FreshBadge freshness={sel.freshness} stale={sel.stale} hasData={sel.has_data} />}
+              {sel && (
+                <FreshBadge
+                  freshness={sel.freshness}
+                  stale={sel.stale}
+                  hasData={sel.has_data}
+                  provisional={sel.provisional}
+                />
+              )}
             </div>
             <div className="flex flex-wrap items-end gap-8">
               <Metric
@@ -150,6 +157,12 @@ export function Markets() {
               <Metric label="Source" value={sel?.source ?? '—'} sub={`${bars.data?.count ?? '…'} bars · ${sel?.frequency ?? ''}`} />
             </div>
           </div>
+          {sel?.has_data && sel.provisional && (
+            <p className="text-xs leading-relaxed text-pulse-300">
+              Provisional bar — fetched before the 15:30 IST NSE close on its own session date; values
+              may be revised by the next post-close refresh.
+            </p>
+          )}
 
           {/* ---- range controls ---- */}
           <div className="flex flex-wrap items-center justify-between gap-3">

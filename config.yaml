@@ -65,3 +65,10 @@ storage:
 logging:
   level: "INFO"
   file: "logs/mystockbot.log"
+
+refresh:
+  # Daily EOD refresh (`python -m src.refresh`): schedule weekdays 16:15 IST
+  # (after the 15:30 IST NSE close) with cron or launchd — see README.
+  spacing_seconds: 3.0       # delay between provider requests (also minimum retry wait)
+  max_attempts: 3            # total tries per symbol (initial + 2 retries)
+  backoff_seconds: 2.0       # retry wait = max(spacing_seconds, backoff_seconds * 2**(retry-1))

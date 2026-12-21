@@ -16,11 +16,17 @@ export function dayChange(closes: (number | null | undefined)[]): number | null 
   return ((last - prev) / Math.abs(prev)) * 100;
 }
 
-export type FreshTone = 'fresh' | 'stale' | 'none';
+export type FreshTone = 'fresh' | 'provisional' | 'stale' | 'none';
 
-export function freshnessTone(freshness: string, stale: boolean, hasData: boolean): FreshTone {
+export function freshnessTone(
+  freshness: string,
+  stale: boolean,
+  hasData: boolean,
+  provisional = false,
+): FreshTone {
   if (!hasData || freshness === 'no data') return 'none';
-  return stale ? 'stale' : 'fresh';
+  if (stale) return 'stale';
+  return provisional ? 'provisional' : 'fresh';
 }
 
 export const SIGNAL_META: Record<Signal, { label: string; classes: string }> = {

@@ -3,7 +3,7 @@ import type {
   AnalysisReport,
   BarsResponse,
   HistoryRow,
-  MarketStatusItem,
+  MarketStatusResponse,
   SafeConfig,
   SeriesResponse,
   SignalResult,
@@ -59,7 +59,7 @@ export const api = {
     req<{ added: WatchItem }>('/api/watchlist', { method: 'POST', body: JSON.stringify({ symbol, exchange }) }),
   removeWatch: (symbol: string, exchange: string) =>
     req<{ removed: WatchItem }>(`/api/watchlist/${encodeURIComponent(symbol)}?exchange=${encodeURIComponent(exchange)}`, { method: 'DELETE' }),
-  marketStatus: () => req<{ provider: string; items: MarketStatusItem[] }>('/api/market/status'),
+  marketStatus: () => req<MarketStatusResponse>('/api/market/status'),
   bars: (symbol: string, exchange = 'NSE', limit = 365) =>
     req<BarsResponse>(`/api/market/bars?symbol=${encodeURIComponent(symbol)}&exchange=${encodeURIComponent(exchange)}&limit=${limit}`),
   analysis: (symbol: string, exchange = 'NSE') =>

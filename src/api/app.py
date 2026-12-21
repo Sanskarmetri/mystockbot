@@ -20,6 +20,12 @@ from pydantic import BaseModel, field_validator
 from src import storage
 from src.analysis.report import AnalysisReport, analysis_series, analyze_symbol
 from src.config import load_config
+from src.logging_utils import get_logger
+from src.marketdata.trading_calendar import (
+    bar_staleness,
+    is_provisional_bar,
+    last_completed_session,
+)
 from src.strategy.engine import evaluate_symbol_with_config
 from src.strategy.models import (
     PortfolioContext,
@@ -161,6 +167,7 @@ _RISK_KEYS = {"max_position_pct", "max_total_exposure_pct",
 
 def create_app() -> FastAPI:
     app = FastAPI(title="MyStockBot Research API", version="0.1.0")
+    log = get_logger("mystockbot.api", log_file=str(ROOT / "logs" / "mystockbot.log"))
     app.add_middleware(
         CORSMiddleware,
         allow_origins=DEV_ORIGINS,
@@ -214,6 +221,8 @@ def create_app() -> FastAPI:
         db = _db_path(cfg)
         data = cfg.get("data", {})
         ttl = int(data.get("freshness_ttl_minutes", 1440))
+        ref = datetime.now(timezone.utc)
+        last_completed = last_completed_session(ref)
         items = []
         for w in storage.list_watch(db):
             latest = storage.get_latest_bar(
@@ -226,19 +235,44 @@ def create_app() -> FastAPI:
                     fresh, stale = freshness_label(ts, ttl), is_stale(ts, ttl)
                 except Exception:
                     fresh, stale = "unknown timestamp", True
+                provisional = is_provisional_bar(latest["timestamp"], latest.get("retrieved_at"))
+                try:
+                    td = bar_staleness(latest["timestamp"], ref)
+                except Exception:
+                    td = {"latest_session": None, "trading_days_behind": None,
+                          "stale_vs_trading_day": False}
                 items.append({"symbol": w["symbol"], "exchange": w["exchange"],
                               "has_data": True, "close": latest["close"],
                               "timestamp": latest["timestamp"],
                               "source": latest["source"],
                               "frequency": latest["frequency"],
-                              "freshness": fresh, "stale": stale})
+                              "freshness": fresh, "stale": stale,
+                              # Additive fields (existing keys unchanged)
+                              "provisional": provisional,
+                              "stale_vs_trading_day": td["stale_vs_trading_day"],
+                              "latest_session": td["latest_session"],
+                              "trading_days_behind": td["trading_days_behind"]})
             else:
                 items.append({"symbol": w["symbol"], "exchange": w["exchange"],
                               "has_data": False, "close": None, "timestamp": None,
                               "source": data.get("default_source", ""),
                               "frequency": data.get("default_frequency", "1d"),
-                              "freshness": "no data", "stale": True})
-        return {"provider": data.get("provider", ""), "items": items}
+                              "freshness": "no data", "stale": True,
+                              # Additive fields (existing keys unchanged)
+                              "provisional": False, "stale_vs_trading_day": False,
+                              "latest_session": None, "trading_days_behind": None})
+        stale_symbols = [i["symbol"] for i in items if i["stale_vs_trading_day"]]
+        provisional_symbols = [i["symbol"] for i in items if i["provisional"]]
+        if stale_symbols:
+            log.warning(
+                "staleness: %s latest bar(s) behind the last completed NSE session %s",
+                ", ".join(stale_symbols), last_completed.isoformat())
+        return {"provider": data.get("provider", ""), "items": items,
+                # Additive top-level fields (existing keys unchanged)
+                "last_completed_session": last_completed.isoformat(),
+                "stale_vs_trading_day": bool(stale_symbols),
+                "stale_symbols": stale_symbols,
+                "provisional_symbols": provisional_symbols}
 
     @app.get("/api/market/bars")
     def market_bars(symbol: str = Query(...), exchange: str = Query(default="NSE"),

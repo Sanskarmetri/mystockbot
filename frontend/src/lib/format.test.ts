@@ -24,6 +24,13 @@ describe('freshnessTone', () => {
     expect(freshnessTone('STALE (x)', true, true)).toBe('stale');
     expect(freshnessTone('no data', true, false)).toBe('none');
   });
+
+  it('flags provisional bars fetched before the close, with stale taking precedence', () => {
+    expect(freshnessTone('fresh (x)', false, true, true)).toBe('provisional');
+    expect(freshnessTone('fresh (x)', false, true, false)).toBe('fresh');
+    expect(freshnessTone('STALE (x)', true, true, true)).toBe('stale');
+    expect(freshnessTone('no data', true, false, true)).toBe('none');
+  });
 });
 
 describe('SIGNAL_META', () => {
