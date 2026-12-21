@@ -181,6 +181,72 @@ export interface SafeConfig {
   risk: Record<string, unknown>;
 }
 
+export interface DailyReportRisk {
+  basis: string;
+  entry_price: number | null;
+  atr: number | null;
+  atr_stop_mult: number;
+  stop_distance: number | null;
+  stop_loss: number | null;
+  risk_per_share: number | null;
+  risk_budget: number;
+  risk_per_trade_pct: number;
+  reward_to_risk: number;
+  target_price: number | null;
+  target_gain_per_share: number | null;
+  position_size: number;
+  position_value: number;
+  position_pct_of_account: number;
+  notes: string[];
+}
+
+export interface DailyReportEntry {
+  rank: number | null;
+  status: 'ranked' | 'excluded_provisional' | 'excluded_no_data' | string;
+  excluded_from_ranking: boolean;
+  exclusion_reason: string | null;
+  symbol: string;
+  exchange: string;
+  signal: Signal | null;
+  rules_passed: number;
+  rules_total: number;
+  rule_count: string;
+  rule_completion: number;
+  trend_strength: number | null;
+  latest_close: number | null;
+  latest_timestamp: string | null;
+  data_freshness: string;
+  stale: boolean;
+  provisional: boolean;
+  reason: string;
+  explanation: string;
+  reasons: string[];
+  conditions_passed: ConditionResult[];
+  conditions_failed: ConditionResult[];
+  risk_checks: RiskCheckResult[];
+  indicators: Record<string, number | null>;
+  risk: DailyReportRisk;
+  warnings: string[];
+}
+
+export interface DailyReportResponse {
+  demo?: boolean;
+  generated_at: string;
+  disclaimer: string;
+  settings: {
+    account_size: number;
+    risk_per_trade_pct: number;
+    reward_to_risk: number;
+    atr_stop_mult: number;
+    risk_budget: number;
+  };
+  ranked: DailyReportEntry[];
+  excluded: DailyReportEntry[];
+  provisional_symbols: string[];
+  missing_symbols: string[];
+  warnings: string[];
+}
+
 /* ---------- Paper vs Index (virtual money only) ---------- */
 export interface PaperFees {
   turnover: number;

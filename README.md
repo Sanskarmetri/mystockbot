@@ -79,7 +79,7 @@ app.py (Streamlit) reads/writes the same modules and tables — kept intact.
 
 - `app.py` — Streamlit dashboard (watchlist, market-data viewer, technical analysis, signals)
 - `frontend/` — React 18 + TypeScript + Vite + Tailwind v4 + lightweight-charts
-  (Dashboard, Markets, Watchlist, AI Analysis, Paper vs Index, Strategy, History, Settings)
+  (Dashboard (with daily stock report), Markets, Watchlist, AI Analysis, Paper vs Index, Strategy, History, Settings)
 - `src/api/app.py` — read-only FastAPI layer (health, watchlist, market,
   analysis, signals, strategy, config) reusing existing modules
 - `src/config.py` — YAML + env loading
@@ -99,6 +99,9 @@ app.py (Streamlit) reads/writes the same modules and tables — kept intact.
   holiday guard, spacing, retries with backoff, staleness + provisional warnings
 - `src/analysis/indicators.py` — deterministic SMA/RSI/MACD/ATR/volume math (pandas/numpy)
 - `src/analysis/report.py` — typed `AnalysisReport`, freshness + warnings (no Streamlit)
+- `src/analysis/daily_report.py` — ranked watchlist daily report: deterministic
+  signals, rule breakdown, plain-language reasons, ATR(14) stop + risk-based
+  position size, provisional-bar exclusion
 - `src/strategy/models.py` — `StrategyConfig`, `Position`, `PortfolioContext`,
   `SignalResult`, condition/risk result types (BUY/SELL/HOLD/NO-TRADE)
 - `src/strategy/baseline.py` — deterministic baseline evaluation (no LLM, no broker)
@@ -515,6 +518,55 @@ A virtual monthly SIP comparing two paper tracks over stored daily bars.
   `src/lib/paper.test.tsx` covers leader/notice/format/insufficient-data UI.
   Real local verification (2026-12-21, 7 monthly contributions, stored
   NIFTYBEES + watchlist bars): index SIP 6.76% vs bot picks 1.81% (paper).
+
+## Daily stock analysis report (signals + risk levels)
+
+A watchlist-wide daily view reusing the deterministic rules engine over stored
+daily bars. **No orders, no broker, no LLM.**
+
+> Educational analysis, not investment advice. Signals are not guaranteed.
+
+- **Per watchlist symbol**: latest signal, mandatory rules passed/failed
+  (`conditions_passed` / `conditions_failed`), rule completion, plain-language
+  `reasons` for every pass/fail, evaluated risk checks, freshness flags and
+  plain reason/explanation text. Symbols without stored bars are reported in
+  `excluded` with `excluded_no_data` — nothing is invented.
+- **Ranking**: sorted by mandatory rules passed (descending), ties broken by
+  trend strength (SMA short/long spread %, fallback close vs SMA short %), then
+  symbol. The browser displays the API's ranked order unchanged.
+- **Provisional bars**: if a symbol's latest bar was fetched before the 15:30
+  IST NSE close on its own session date, it is flagged (`provisional: true`),
+  listed in `provisional_symbols` and moved to `excluded`
+  (`status: excluded_provisional`, with `exclusion_reason` + `PROVISIONAL BAR`
+  warning) so unfinished-session signals are **never ranked**. Fetch the
+  post-close bar to include it on the next report.
+- **Risk levels** (`config.yaml → report:`, validated; all computed from stored
+  bars only):
+  - `account_size` (default `500000` INR virtual account),
+  - `risk_per_trade_pct` (default `1.0` → risk budget = account × %),
+  - `atr_stop_mult` (default `2.0` → stop distance = mult × ATR(14) from the
+    latest analysis; `stop_loss = latest_close − stop distance`),
+  - `reward_to_risk` (default `2.0` → `target_price = latest_close +
+    reward_to_risk × stop distance`),
+  - `position_size = floor(risk_budget / stop distance)` whole shares at the
+    latest close; `position_value`, `position_pct_of_account` and notes are
+    included. Missing/non-positive ATR or close, a stop at/below zero, or a
+    budget below one share yields `n/a` / size `0` with explanatory notes (never
+    a guessed price). Long-entry research illustration only.
+- **Additive API**: `GET /api/analysis/report` (existing routes unchanged).
+  Returns `disclaimer`, `settings`, `ranked`, `excluded`, `provisional_symbols`,
+  `missing_symbols`, `warnings`, `generated_at`.
+- **UI**: Dashboard "Daily stock report" table (rank, signal, rules passed with
+  bar, trend strength, latest close, ATR stop, position size, 2R target) with an
+  expandable `Rule breakdown` (`<details>`) listing passed/failed conditions,
+  plain-language reasons and risk notes; excluded/provisional symbols are
+  visibly flagged. `DEMO` fixtures are synthetic and flagged.
+- **Tests**: `tests/test_daily_report.py` (9 tests: ranking/tie-breaks, ATR
+  stop + risk-budget position sizing + invalid inputs, config validation,
+  provisional/no-data exclusion, custom settings, JSON safety, API endpoint +
+  bad-config 400) and vitest `src/lib/dailyReport.test.tsx` (helpers,
+  disclaimer, ranked table/rule breakdown rendering, provisional flags,
+  empty-ranking honesty, configurable labels, demo isolation).
 
 ## Tests
 

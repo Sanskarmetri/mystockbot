@@ -18,6 +18,7 @@ import {
 } from '../components/ui';
 import { FreshBadge, SignalBadge } from '../components/badges';
 import { ChartLegend, PriceChart } from '../components/charts';
+import { DailyReportSection } from '../components/DailyReport';
 import { InstrumentSelect } from '../components/InstrumentSelect';
 
 function StatusChip({ label, value, tone = 'neutral' }: { label: string; value: string; tone?: 'neutral' | 'good' | 'warn' }) {
@@ -120,6 +121,8 @@ export function Dashboard() {
 
       {status.loading && <SkeletonMetrics />}
       {status.error && <ErrorState message={status.error} onRetry={status.retry} />}
+
+      <DailyReportSection />
 
       {status.data && items.length === 0 && (
         <EmptyState

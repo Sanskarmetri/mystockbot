@@ -2,6 +2,7 @@
 import type {
   AnalysisReport,
   BarsResponse,
+  DailyReportResponse,
   HistoryRow,
   MarketStatusResponse,
   PaperSummary,
@@ -83,4 +84,5 @@ export const api = {
   updateStrategy: (patch: Record<string, unknown>) =>
     req<SafeConfig>('/api/config/strategy', { method: 'PUT', body: JSON.stringify(patch) }),
   paperSummary: () => req<PaperSummary>('/api/paper/summary'),
+  dailyReport: () => req<DailyReportResponse>('/api/analysis/report'),
 };

@@ -8,6 +8,8 @@
 import type {
   AnalysisReport,
   BarsResponse,
+  DailyReportEntry,
+  DailyReportResponse,
   HistoryRow,
   MarketStatusItem,
   MarketStatusResponse,
@@ -184,6 +186,141 @@ export const demo = {
         monthly_contribution: 1000, index_symbol: 'NIFTYBEES', index_exchange: 'NSE',
         top_n: 1, start_date: null, costs: {}, index_costs: {},
       },
+    });
+  },
+  dailyReport: (): Promise<DailyReportResponse> => {
+    const cond = (name: string, passed: boolean, detail: string) => ({
+      name, passed, mandatory: true, detail,
+    });
+    const risk = (
+      close: number, atr: number, passPct: number,
+    ) => {
+      const stop = Math.round((close - 2 * atr) * 100) / 100;
+      const target = Math.round((close + 2 * (close - stop)) * 100) / 100;
+      const qty = Math.floor(5000 / (close - stop));
+      return {
+        basis: 'long entry at latest close; ATR(14) stop; target at reward:risk',
+        entry_price: close, atr, atr_stop_mult: 2, stop_distance: close - stop,
+        stop_loss: stop, risk_per_share: close - stop, risk_budget: 5000,
+        risk_per_trade_pct: 1, reward_to_risk: 2, target_price: target,
+        target_gain_per_share: target - close, position_size: qty,
+        position_value: qty * close, position_pct_of_account: (qty * close / 500000) * 100,
+        notes: passPct > 0 ? [] : [],
+      };
+    };
+    const base = (over: Partial<DailyReportEntry>): DailyReportEntry => ({
+      rank: null, status: 'ranked', excluded_from_ranking: false, exclusion_reason: null,
+      symbol: 'DEMO', exchange: 'NSE', signal: 'HOLD', rules_passed: 0, rules_total: 6,
+      rule_count: '0/6', rule_completion: 0, trend_strength: 0, latest_close: null,
+      latest_timestamp: null, data_freshness: 'DEMO', stale: false, provisional: false,
+      reason: 'DEMO fixture', explanation: 'DEMO fixture — synthetic example only.',
+      reasons: [], conditions_passed: [], conditions_failed: [], risk_checks: [],
+      indicators: {}, risk: risk(100, 5, 0), warnings: ['DEMO fixture — synthetic example.'],
+      ...over,
+    });
+    const demoReasons = [
+      'Passed: required indicators available — all inputs finite.',
+      'Passed: sufficient stored history — 80 demo bars.',
+      'Passed: data freshness — DEMO fixture.',
+      'Passed: trend (short SMA above long SMA) — demo SMA20 1240 vs SMA50 1180.',
+      'Failed: RSI inside entry range — demo RSI outside range.',
+      'Failed: MACD above signal line — demo histogram negative.',
+    ];
+    const ranked1 = base({
+      rank: 1, symbol: 'DEMO', signal: 'BUY', rules_passed: 4, rules_total: 6,
+      rule_count: '4/6', rule_completion: 4 / 6, trend_strength: 2.4,
+      latest_close: 1250, latest_timestamp: '2026-12-21T10:00:00Z',
+      data_freshness: 'DEMO (post-close synthetic)',
+      reason: 'DEMO fixture: all mandatory entry conditions satisfied.',
+      explanation: 'DEMO fixture — synthetic rule breakdown for UI preview only.',
+      reasons: demoReasons,
+      conditions_passed: [
+        cond('data_indicators_available', true, 'all inputs finite'),
+        cond('data_sufficient_history', true, '80 demo bars'),
+        cond('data_fresh', true, 'DEMO fixture'),
+        cond('trend_sma', true, 'demo SMA20 1240 vs SMA50 1180'),
+      ],
+      conditions_failed: [
+        cond('rsi_range', false, 'demo RSI outside entry range'),
+        cond('macd_above_signal', false, 'demo histogram negative'),
+      ],
+      indicators: { rsi: 58.2, atr: 25, sma_short: 1240, sma_long: 1180 },
+      risk: risk(1250, 25, 1),
+    });
+    const ranked2 = base({
+      rank: 2, symbol: 'DEMO2', signal: 'HOLD', rules_passed: 3, rules_total: 6,
+      rule_count: '3/6', rule_completion: 0.5, trend_strength: 1.1,
+      latest_close: 840, latest_timestamp: '2026-12-21T10:00:00Z',
+      data_freshness: 'DEMO (post-close synthetic)',
+      reason: 'DEMO fixture: fewer mandatory rules passed; held for watch.',
+      explanation: 'DEMO fixture — synthetic rule breakdown for UI preview only.',
+      reasons: [
+        'Passed: required indicators available — all inputs finite.',
+        'Passed: sufficient stored history — 80 demo bars.',
+        'Passed: data freshness — DEMO fixture.',
+        'Failed: trend (short SMA above long SMA) — demo SMA20 below SMA50.',
+        'Failed: RSI inside entry range — demo RSI outside range.',
+        'Failed: MACD above signal line — demo histogram negative.',
+      ],
+      conditions_passed: [
+        cond('data_indicators_available', true, 'all inputs finite'),
+        cond('data_sufficient_history', true, '80 demo bars'),
+        cond('data_fresh', true, 'DEMO fixture'),
+      ],
+      conditions_failed: [
+        cond('trend_sma', false, 'demo SMA20 below SMA50'),
+        cond('rsi_range', false, 'demo RSI outside entry range'),
+        cond('macd_above_signal', false, 'demo histogram negative'),
+      ],
+      indicators: { rsi: 44.0, atr: 18 },
+      risk: risk(840, 18, 1),
+    });
+    const provisional = base({
+      status: 'excluded_provisional', excluded_from_ranking: true,
+      exclusion_reason: 'provisional bar — fetched before 15:30 IST close; excluded from ranking',
+      symbol: 'DEMO3', signal: 'BUY', rules_passed: 4, rules_total: 6, rule_count: '4/6',
+      rule_completion: 4 / 6, trend_strength: 3.1, latest_close: 500,
+      latest_timestamp: '2026-12-21T03:45:00Z', data_freshness: 'Provisional (DEMO)',
+      provisional: true, reason: 'DEMO fixture: provisional bar excluded.',
+      explanation: 'DEMO fixture — provisional bar is skipped from ranking.',
+      reasons: demoReasons,
+      conditions_passed: ranked1.conditions_passed,
+      conditions_failed: ranked1.conditions_failed,
+      indicators: { rsi: 60, atr: 10 },
+      risk: { ...risk(500, 10, 1), notes: ['Computed from a provisional bar — excluded from ranking.'] },
+      warnings: ['PROVISIONAL BAR: DEMO fixture — excluded from ranking.'],
+    });
+    const missing = base({
+      status: 'excluded_no_data', excluded_from_ranking: true,
+      exclusion_reason: 'no stored daily bars — nothing invented',
+      symbol: 'DEMO4', signal: null, rules_passed: 0, rules_total: 0, rule_count: '0/0',
+      trend_strength: null, latest_close: null, data_freshness: 'no data', stale: true,
+      reason: 'no stored market data for this symbol',
+      explanation: 'Fetch stored daily history first; risk levels are not invented.',
+      indicators: {},
+      risk: {
+        basis: 'long entry at latest close; ATR(14) stop; target at reward:risk',
+        entry_price: null, atr: null, atr_stop_mult: 2, stop_distance: null,
+        stop_loss: null, risk_per_share: null, risk_budget: 5000, risk_per_trade_pct: 1,
+        reward_to_risk: 2, target_price: null, target_gain_per_share: null,
+        position_size: 0, position_value: 0, position_pct_of_account: 0,
+        notes: ['latest close unavailable — risk levels not computed'],
+      },
+      warnings: ['no stored daily bars'],
+    });
+    return delay({
+      demo: true,
+      generated_at: '2026-12-21T12:00:00Z',
+      disclaimer: 'Educational analysis, not investment advice. Signals are not guaranteed.',
+      settings: {
+        account_size: 500000, risk_per_trade_pct: 1, reward_to_risk: 2,
+        atr_stop_mult: 2, risk_budget: 5000,
+      },
+      ranked: [ranked1, ranked2],
+      excluded: [provisional, missing],
+      provisional_symbols: ['DEMO3'],
+      missing_symbols: ['DEMO4'],
+      warnings: ['DEMO fixture — synthetic illustrative values only; not real market results.'],
     });
   },
 };

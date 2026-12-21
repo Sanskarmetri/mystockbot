@@ -103,3 +103,10 @@ paper:
     stamp_duty_pct: 0.0
     gst_pct: 0.0
     slippage_pct: 0.0
+
+report:
+  # Daily stock analysis report risk levels (configurable; validated at request).
+  account_size: 500000.0      # INR virtual account used only for position sizing
+  risk_per_trade_pct: 1.0     # % of account risked per suggested position (default 1%)
+  reward_to_risk: 2.0         # target = entry + reward_to_risk * ATR stop distance (2R)
+  atr_stop_mult: 2.0          # stop = latest close - atr_stop_mult * ATR(14)

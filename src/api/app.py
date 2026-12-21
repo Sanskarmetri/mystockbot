@@ -18,6 +18,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, field_validator
 
 from src import storage
+from src.analysis.daily_report import build_daily_report
 from src.analysis.report import AnalysisReport, analysis_series, analyze_symbol
 from src.config import load_config
 from src.logging_utils import get_logger
@@ -394,6 +395,17 @@ def create_app() -> FastAPI:
         except ValueError as e:
             raise HTTPException(status_code=400, detail=str(e))
         return {"snapshots": rows, "count": len(rows)}
+
+    @app.get("/api/analysis/report")
+    def analysis_report() -> dict[str, Any]:
+        """Additive: ranked daily report for the whole watchlist (rules + risk levels)."""
+        cfg = _load_app_config()
+        try:
+            return build_daily_report(cfg, _db_path(cfg))
+        except ValueError as e:
+            raise HTTPException(status_code=400, detail=f"invalid report configuration: {e}")
+        except Exception as e:
+            raise HTTPException(status_code=500, detail=f"daily report failed: {e}")
 
     @app.post("/api/signals/evaluate", response_model=SignalResult)
     def signal_evaluate(body: EvaluateRequest) -> SignalResult:
