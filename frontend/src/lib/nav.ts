@@ -12,6 +12,7 @@ export const ROUTES: RouteDef[] = [
   { path: '/markets', label: 'Markets', icon: 'candle', blurb: 'Price workspace' },
   { path: '/watchlist', label: 'Watchlist', icon: 'star', blurb: 'Instruments' },
   { path: '/analysis', label: 'AI Analysis', icon: 'spark', blurb: 'Rules readout' },
+  { path: '/paper', label: 'Paper vs Index', icon: 'scale', blurb: 'Virtual SIP tracker' },
   { path: '/strategy', label: 'Strategy', icon: 'sliders', blurb: 'Rules & limits' },
   { path: '/history', label: 'Signal History', icon: 'clock', blurb: 'Past evaluations' },
   { path: '/settings', label: 'Settings', icon: 'gear', blurb: 'Configuration' },

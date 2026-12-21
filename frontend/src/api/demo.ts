@@ -11,6 +11,8 @@ import type {
   HistoryRow,
   MarketStatusItem,
   MarketStatusResponse,
+  PaperSnapshot,
+  PaperSummary,
   SafeConfig,
   SeriesResponse,
   SignalResult,
@@ -134,4 +136,54 @@ export const demo = {
       data: { provider: 'demo' },
       analysis: {}, strategy: { name: 'demo', version: '0.0.0', entry: {}, exit: {} }, risk: {},
     }),
+  paperSummary: (): Promise<PaperSummary> => {
+    const snap = (track: 'index' | 'picks', values: number[], rets: number[]): PaperSnapshot[] =>
+      values.map((value, i) => ({
+        month: ['2026-10', '2026-11', '2026-12'][i],
+        date: ['2026-10-30', '2026-11-30', '2026-12-21'][i],
+        contribution: 1000,
+        invested: 1000 * (i + 1),
+        cash: 0,
+        market_value: value,
+        value,
+        return_pct: rets[i],
+        drawdown_pct: track === 'picks' && i === 0 ? 1.4 : 0,
+      }));
+    const idxSnaps = snap('index', [1010, 2030, 3068], [1.0, 1.5, 2.27]);
+    const pickSnaps = snap('picks', [986, 1984, 3001], [-1.4, -0.8, 0.03]);
+    const indexTrack: PaperSummary['tracks']['index'] = {
+      key: 'index', label: 'Index SIP (Nifty 50 proxy, DEMO)', benchmark: true,
+      symbol: 'NIFTYBEES', exchange: 'NSE',
+      invested: 3000, current_value: 3068, return_pct: 2.27, max_drawdown_pct: 0,
+      months_contributed: 3, fees_total: 0, slippage_total: 0, costs_total: 0,
+      holdings: [{ symbol: 'NIFTYBEES', exchange: 'NSE', units: 10.5, last_close: 292.19, value: 3068 }],
+      snapshots: idxSnaps,
+    };
+    const picksTrack: PaperSummary['tracks']['picks'] = {
+      key: 'picks', label: 'Bot picks (DEMO)', benchmark: false, symbol: null, exchange: null,
+      invested: 3000, current_value: 3001, return_pct: 0.03, max_drawdown_pct: 1.4,
+      months_contributed: 3, fees_total: 54.6, slippage_total: 13.2, costs_total: 67.8,
+      holdings: [{ symbol: 'DEMO', exchange: 'NSE', units: 12.1, last_close: 248.02, value: 3001 }],
+      snapshots: pickSnaps,
+    };
+    return delay({
+      demo: true,
+      status: 'ok',
+      disclaimer: 'Educational analysis with virtual money, not investment advice.',
+      as_of_date: '2026-12-21',
+      monthly_contribution: 1000,
+      tracks: { index: indexTrack, picks: picksTrack },
+      benchmark: indexTrack,
+      leader: 'index',
+      index_ahead: true,
+      summary_line: 'Index SIP is ahead: 2.27% vs bot picks 0.03% (DEMO fixture).',
+      behind_message: 'The index SIP is ahead. Consider keeping your real money in the index fund.',
+      trades: [],
+      warnings: ['DEMO fixture — synthetic illustrative values only; not real market results.'],
+      config: {
+        monthly_contribution: 1000, index_symbol: 'NIFTYBEES', index_exchange: 'NSE',
+        top_n: 1, start_date: null, costs: {}, index_costs: {},
+      },
+    });
+  },
 };

@@ -4,7 +4,7 @@ import { ROUTES, routeFor } from './nav';
 describe('navigation contract', () => {
   it('defines every application route exactly once', () => {
     const paths = ROUTES.map((r) => r.path).sort();
-    expect(paths).toEqual(['/', '/analysis', '/history', '/markets', '/settings', '/strategy', '/watchlist']);
+    expect(paths).toEqual(['/', '/analysis', '/history', '/markets', '/paper', '/settings', '/strategy', '/watchlist']);
   });
 
   it('gives every route a label, icon, and blurb', () => {

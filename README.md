@@ -79,13 +79,14 @@ app.py (Streamlit) reads/writes the same modules and tables — kept intact.
 
 - `app.py` — Streamlit dashboard (watchlist, market-data viewer, technical analysis, signals)
 - `frontend/` — React 18 + TypeScript + Vite + Tailwind v4 + lightweight-charts
-  (Dashboard, Markets, Watchlist, AI Analysis, Strategy, History, Settings)
+  (Dashboard, Markets, Watchlist, AI Analysis, Paper vs Index, Strategy, History, Settings)
 - `src/api/app.py` — read-only FastAPI layer (health, watchlist, market,
   analysis, signals, strategy, config) reusing existing modules
 - `src/config.py` — YAML + env loading
 - `src/validation.py` — Pydantic models (Instrument, PriceBar, SignalReport)
   + freshness helpers (`is_stale`, `freshness_label`, `find_duplicate_timestamps`)
-- `src/storage.py` — SQLite (watchlist, signals, paper_trades, app_logs, market_bars)
+- `src/storage.py` — SQLite (watchlist, signals, paper_trades, app_logs, market_bars
+  + additive paper_portfolio_trades / paper_portfolio_snapshots)
   + `save_signal_deduped` (identical re-evaluations stored once)
 - `src/marketdata/base.py` — `MarketDataProvider` protocol + `ProviderResult`
 - `src/marketdata/stooq.py` — Stooq free daily CSV provider (read-only)
@@ -102,6 +103,8 @@ app.py (Streamlit) reads/writes the same modules and tables — kept intact.
   `SignalResult`, condition/risk result types (BUY/SELL/HOLD/NO-TRADE)
 - `src/strategy/baseline.py` — deterministic baseline evaluation (no LLM, no broker)
 - `src/strategy/engine.py` — stored-bars → analysis → evaluation wiring
+- `src/paper/costs.py` + `src/paper/portfolio.py` — virtual monthly SIP cost
+  math and index-vs-picks simulation from stored bars (no broker/orders)
 - `src/logging_utils.py` — file + console logs
 - `tests/` — pytest suite (all provider tests mocked; no network required)
 
@@ -462,6 +465,56 @@ Required history for a full report: 50+ daily bars recommended
    risk checks (PASSED/FAILED/NOT EVALUATED), explanation, warnings,
    optional user-supplied position for SELL/HOLD evaluation, and deduped
    recording into signal history (`NOT EXECUTED — USER DECISION REQUIRED`).
+
+## Paper vs Index (virtual portfolio, analysis only)
+
+A virtual monthly SIP comparing two paper tracks over stored daily bars.
+**No broker calls, no order placement, no real money.**
+
+> Educational analysis with virtual money, not investment advice.
+
+- **Tracks**: both receive the same configured `paper.monthly_contribution`
+  (default ₹1,000) on the first stored trading session of each calendar month
+  (or from optional `paper.start_date`). Fractional virtual units avoid
+  affordability distortion on small SIPs.
+  - **Index SIP** (the benchmark): buys the configured Nifty 50 proxy
+    `paper.index_symbol` (default `NIFTYBEES` on NSE; fetch its daily bars
+    with the existing provider first — nothing is fabricated).
+  - **Bot picks**: splits the contribution equally across the top
+    `paper.top_n` (default 1) ranked watchlist symbols **as of that
+    contribution date**. Ranking uses the existing rules engine
+    (`analyze_bars` → `evaluate`) on bars whose session date is ≤ the
+    contribution date only (no lookahead; later bars cannot affect earlier
+    picks); ties break by trend strength then symbol. Contributions with no
+    ranked candidate are held in cash and reported.
+- **Costs** (`config.yaml → paper.costs` for the picks track, all configurable):
+  flat + % brokerage, STT 0.1%, exchange transaction, SEBI, stamp duty (buy),
+  18% GST on brokerage + exchange + SEBI, and adverse slippage (default 0.1%).
+  `paper.index_costs` defaults to zero explicit charges (index-fund style) and
+  can be configured to model a tradable proxy's charges. Trade solvers
+  (`src/paper/costs.py`) invest `contribution − explicit fees` at the
+  slipped execution price.
+- **Comparison**: invested, current value, return %, max drawdown (monthly
+  peak-to-trough), explicit fees, slippage and total cost drag per track.
+  `/api/paper/summary` shows the leader, the Nifty benchmark track, and when
+  the bot track is behind: *"The index SIP is ahead. Consider keeping your
+  real money in the index fund."*
+- **Storage**: additive migration adds **new** tables
+  `paper_portfolio_trades` and `paper_portfolio_snapshots` (existing tables
+  unchanged; DB remains gitignored). Re-running replaces the virtual records
+  atomically (idempotent, no duplicate accumulation).
+- **Additive API**: `GET /api/paper/summary` (alias `/api/paper/portfolio`,
+  `POST /api/paper/run`) recomputes + persists, `GET /api/paper/trades?track=`,
+  `GET /api/paper/snapshots?track=`.
+- **UI**: "Paper vs Index" page with the required notice, two-track metrics,
+  a lightweight-charts comparison line, monthly snapshot table, holdings and
+  assumptions. `DEMO` fixtures are synthetic, flagged and isolated.
+- **Tests**: `tests/test_paper.py` covers cost calculation, monthly
+  contribution timing, no-lookahead (mutating future bars leaves past trades
+  identical), comparison math/messages, additive tables and API; vitest
+  `src/lib/paper.test.tsx` covers leader/notice/format/insufficient-data UI.
+  Real local verification (2026-12-21, 7 monthly contributions, stored
+  NIFTYBEES + watchlist bars): index SIP 6.76% vs bot picks 1.81% (paper).
 
 ## Tests
 

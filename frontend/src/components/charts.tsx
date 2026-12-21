@@ -281,6 +281,39 @@ export function MacdChart({ timestamps, macd, signal, hist }: {
   return <div ref={elRef} className="relative w-full" role="img" aria-label="MACD chart" />;
 }
 
+export function PaperComparisonChart({ indexPoints, picksPoints, height = 300 }: {
+  indexPoints: { time: string; value: number }[];
+  picksPoints: { time: string; value: number }[];
+  height?: number;
+}) {
+  const elRef = useRef<HTMLDivElement>(null);
+  const chartRef = useRef<IChartApi | null>(null);
+  useResponsive(chartRef, elRef);
+
+  useEffect(() => {
+    const el = elRef.current;
+    if (!el) return;
+    el.innerHTML = '';
+    const chart = baseChart(el, height);
+    chartRef.current = chart;
+    const line = (pts: { time: string; value: number }[], color: string, title: string) => {
+      if (!pts.length) return;
+      chart.addLineSeries({ color, lineWidth: 2, title, priceLineVisible: false }).setData(
+        pts.map((p) => ({ time: p.time as unknown as UTCTimestamp, value: p.value })),
+      );
+    };
+    line(indexPoints, PULSE, 'Index SIP');
+    line(picksPoints, IRIS, 'Bot picks');
+    chart.timeScale().fitContent();
+    return () => {
+      chart.remove();
+      chartRef.current = null;
+    };
+  }, [indexPoints, picksPoints, height]);
+
+  return <div ref={elRef} className="relative w-full" role="img" aria-label="Paper vs index value chart" />;
+}
+
 export function VolumeChart({ timestamps, volume, avg, avgLabel }: {
   timestamps: string[];
   volume: (number | null)[];

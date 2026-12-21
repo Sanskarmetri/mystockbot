@@ -59,6 +59,48 @@ CREATE INDEX IF NOT EXISTS idx_bars_sym_time
     ON market_bars(symbol, exchange, frequency, timestamp);
 """
 
+# Additive migration: new paper-portfolio tables only. Existing tables above
+# are untouched. Trades/snapshots are virtual research records (no orders).
+PAPER_SCHEMA = """
+CREATE TABLE IF NOT EXISTS paper_portfolio_trades (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    track TEXT NOT NULL CHECK (track IN ('index', 'picks')),
+    month TEXT NOT NULL,
+    trade_date TEXT NOT NULL,
+    symbol TEXT NOT NULL,
+    exchange TEXT NOT NULL,
+    side TEXT NOT NULL,
+    quantity REAL NOT NULL,
+    price REAL NOT NULL,
+    close_price REAL NOT NULL,
+    gross_value REAL NOT NULL,
+    fees_json TEXT NOT NULL,
+    fees_total REAL NOT NULL,
+    slippage_cost REAL NOT NULL,
+    total_cost REAL NOT NULL,
+    contribution REAL NOT NULL,
+    meta_json TEXT NOT NULL DEFAULT '{}',
+    created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_paper_trades_track_date
+    ON paper_portfolio_trades(track, trade_date);
+CREATE TABLE IF NOT EXISTS paper_portfolio_snapshots (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    track TEXT NOT NULL CHECK (track IN ('index', 'picks')),
+    month TEXT NOT NULL,
+    snapshot_date TEXT NOT NULL,
+    contribution REAL NOT NULL,
+    invested REAL NOT NULL,
+    cash REAL NOT NULL,
+    market_value REAL NOT NULL,
+    value REAL NOT NULL,
+    return_pct REAL NOT NULL,
+    drawdown_pct REAL NOT NULL,
+    created_at TEXT NOT NULL,
+    UNIQUE (track, month, snapshot_date)
+);
+"""
+
 
 def _connect(db_path: str | Path) -> sqlite3.Connection:
     p = Path(db_path)
@@ -72,6 +114,8 @@ def init_db(db_path: str | Path) -> Path:
     p = Path(db_path)
     with _connect(p) as conn:
         conn.executescript(SCHEMA)
+        # Additive migration for paper portfolio tables (existing tables unchanged).
+        conn.executescript(PAPER_SCHEMA)
         conn.commit()
     return p
 
@@ -318,6 +362,114 @@ def count_bars(db_path: str | Path = "data/mystockbot.db") -> int:
     init_db(db_path)
     with _connect(db_path) as conn:
         return int(conn.execute("SELECT COUNT(*) AS n FROM market_bars").fetchone()["n"])
+
+
+# Paper portfolio simulation records (new tables; no broker, virtual money only)
+def replace_paper_records(
+    trades: list[dict[str, Any]],
+    snapshots: list[dict[str, Any]],
+    db_path: str | Path = "data/mystockbot.db",
+) -> dict[str, int]:
+    """Replace stored virtual paper trades + monthly snapshots atomically."""
+    init_db(db_path)
+    now = _now_iso()
+    with _connect(db_path) as conn:
+        conn.execute("DELETE FROM paper_portfolio_trades")
+        conn.execute("DELETE FROM paper_portfolio_snapshots")
+        for t in trades:
+            track = str(t.get("track", ""))
+            if track not in ("index", "picks"):
+                raise ValueError(f"paper trade track must be index/picks (got {track!r})")
+            meta = {
+                k: t[k] for k in ("rules_passed", "rules_total", "signal", "trend_strength")
+                if k in t
+            }
+            conn.execute(
+                """INSERT INTO paper_portfolio_trades
+                   (track, month, trade_date, symbol, exchange, side, quantity, price,
+                    close_price, gross_value, fees_json, fees_total, slippage_cost,
+                    total_cost, contribution, meta_json, created_at)
+                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                (
+                    track, str(t["month"]), str(t["trade_date"]),
+                    str(t["symbol"]).upper(), str(t["exchange"]),
+                    str(t.get("side", "BUY")), float(t["quantity"]), float(t["price"]),
+                    float(t["close_price"]), float(t["gross_value"]),
+                    json.dumps(t.get("fees", {}), sort_keys=True),
+                    float(t["fees_total"]), float(t["slippage_cost"]),
+                    float(t["total_cost"]), float(t["contribution"]),
+                    json.dumps(meta, sort_keys=True), now,
+                ),
+            )
+        for s in snapshots:
+            track = str(s.get("track", ""))
+            if not track:
+                # Plain snapshot rows from tracks don't carry track; caller tags.
+                raise ValueError("paper snapshot missing track")
+            if track not in ("index", "picks"):
+                raise ValueError(f"paper snapshot track must be index/picks (got {track!r})")
+            conn.execute(
+                """INSERT INTO paper_portfolio_snapshots
+                   (track, month, snapshot_date, contribution, invested, cash,
+                    market_value, value, return_pct, drawdown_pct, created_at)
+                   VALUES (?,?,?,?,?,?,?,?,?,?,?)""",
+                (
+                    track, str(s["month"]), str(s["date"]), float(s["contribution"]),
+                    float(s["invested"]), float(s["cash"]), float(s["market_value"]),
+                    float(s["value"]), float(s["return_pct"]), float(s["drawdown_pct"]),
+                    now,
+                ),
+            )
+        conn.commit()
+    return {"trades": len(trades), "snapshots": len(snapshots)}
+
+
+def list_paper_trades(
+    track: str | None = None, db_path: str | Path = "data/mystockbot.db"
+) -> list[dict[str, Any]]:
+    init_db(db_path)
+    q = "SELECT * FROM paper_portfolio_trades"
+    args: list[Any] = []
+    if track:
+        if track not in ("index", "picks"):
+            raise ValueError("track must be index or picks")
+        q += " WHERE track=?"
+        args.append(track)
+    q += " ORDER BY id ASC"
+    with _connect(db_path) as conn:
+        rows = conn.execute(q, args).fetchall()
+    out = []
+    for r in rows:
+        d = dict(r)
+        try:
+            d["fees"] = json.loads(d.pop("fees_json"))
+        except Exception:
+            d["fees"] = {}
+        try:
+            meta = json.loads(d.pop("meta_json"))
+        except Exception:
+            meta = {}
+        if isinstance(meta, dict):
+            d.update(meta)
+        out.append(d)
+    return out
+
+
+def list_paper_snapshots(
+    track: str | None = None, db_path: str | Path = "data/mystockbot.db"
+) -> list[dict[str, Any]]:
+    init_db(db_path)
+    q = "SELECT * FROM paper_portfolio_snapshots"
+    args: list[Any] = []
+    if track:
+        if track not in ("index", "picks"):
+            raise ValueError("track must be index or picks")
+        q += " WHERE track=?"
+        args.append(track)
+    q += " ORDER BY track ASC, month ASC, id ASC"
+    with _connect(db_path) as conn:
+        rows = conn.execute(q, args).fetchall()
+    return [dict(r) for r in rows]
 
 
 # Strategy signals (Phase 4: deduped persistence reusing the signals table)

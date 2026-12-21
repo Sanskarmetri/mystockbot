@@ -27,6 +27,7 @@ from src.marketdata.trading_calendar import (
     is_provisional_bar,
     last_completed_session,
 )
+from src.paper import run_paper_portfolio
 from src.strategy.engine import evaluate_symbol_with_config
 from src.strategy.models import (
     PortfolioContext,
@@ -353,6 +354,46 @@ def create_app() -> FastAPI:
             "atr": clean(list(series.get("atr", []))),
             "vol_avg": clean(list(series.get("vol_avg", []))),
         }
+
+    # ---- Paper portfolio: virtual money only, no broker, no order placement ----
+    def _paper_summary() -> dict[str, Any]:
+        cfg = _load_app_config()
+        try:
+            return run_paper_portfolio(cfg, _db_path(cfg), persist=True)
+        except ValueError as e:
+            raise HTTPException(status_code=400, detail=f"invalid paper configuration: {e}")
+        except Exception as e:
+            raise HTTPException(status_code=500, detail=f"paper simulation failed: {e}")
+
+    @app.get("/api/paper/summary")
+    def paper_summary() -> dict[str, Any]:
+        return _paper_summary()
+
+    @app.get("/api/paper/portfolio")
+    def paper_portfolio() -> dict[str, Any]:
+        return _paper_summary()
+
+    @app.post("/api/paper/run")
+    def paper_run() -> dict[str, Any]:
+        return _paper_summary()
+
+    @app.get("/api/paper/trades")
+    def paper_trades(track: str | None = Query(default=None)) -> dict[str, Any]:
+        cfg = _load_app_config()
+        try:
+            rows = storage.list_paper_trades(track, db_path=_db_path(cfg))
+        except ValueError as e:
+            raise HTTPException(status_code=400, detail=str(e))
+        return {"trades": rows, "count": len(rows)}
+
+    @app.get("/api/paper/snapshots")
+    def paper_snapshots(track: str | None = Query(default=None)) -> dict[str, Any]:
+        cfg = _load_app_config()
+        try:
+            rows = storage.list_paper_snapshots(track, db_path=_db_path(cfg))
+        except ValueError as e:
+            raise HTTPException(status_code=400, detail=str(e))
+        return {"snapshots": rows, "count": len(rows)}
 
     @app.post("/api/signals/evaluate", response_model=SignalResult)
     def signal_evaluate(body: EvaluateRequest) -> SignalResult:

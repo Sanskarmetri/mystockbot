@@ -76,3 +76,30 @@ refresh:
   # Entries: {date: "YYYY-MM-DD", name: "..."} — validated at config/startup.
   # Add the official NSE list to config.yaml each December.
   extra_holidays: []
+
+paper:
+  monthly_contribution: 1000.0  # INR virtual monthly SIP for both tracks
+  start_date: null              # optional YYYY-MM-DD; null = first eligible stored month
+  index_symbol: "NIFTYBEES"     # NSE Nifty 50 ETF proxy for the index SIP benchmark
+  index_exchange: "NSE"
+  top_n: 1                      # bot picks: number of top-ranked symbols per month
+  # Illustrative delivery-equity charges for the bot-picks track (all configurable).
+  costs:
+    brokerage_flat: 20.0        # INR per buy order
+    brokerage_pct: 0.0          # % of turnover
+    stt_pct: 0.1                # delivery STT, % of turnover (buy)
+    exchange_txn_pct: 0.00325   # NSE transaction charge, % of turnover
+    sebi_pct: 0.0001            # SEBI turnover fee, %
+    stamp_duty_pct: 0.015       # stamp duty on buys, %
+    gst_pct: 18.0               # % GST on brokerage + exchange + SEBI
+    slippage_pct: 0.1           # price impact on buys (% adverse to close)
+  # Index SIP defaults to index-fund-style zero explicit charges; set fields to model a proxy's costs.
+  index_costs:
+    brokerage_flat: 0.0
+    brokerage_pct: 0.0
+    stt_pct: 0.0
+    exchange_txn_pct: 0.0
+    sebi_pct: 0.0
+    stamp_duty_pct: 0.0
+    gst_pct: 0.0
+    slippage_pct: 0.0

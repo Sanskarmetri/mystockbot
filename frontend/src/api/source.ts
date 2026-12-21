@@ -31,6 +31,7 @@ export const ds = {
   history: (limit = 50) => (D() ? demo.history() : api.history(limit)),
   strategy: () => (D() ? demo.strategy() : api.strategy()),
   config: () => (D() ? demo.config() : api.config()),
+  paperSummary: () => (D() ? demo.paperSummary() : api.paperSummary()),
   updateStrategy: (patch: Record<string, unknown>) =>
     D()
       ? Promise.reject(new Error('Configuration edits are disabled in DEMO mode.'))

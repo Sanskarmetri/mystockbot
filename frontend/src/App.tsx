@@ -7,6 +7,7 @@ import { Dashboard } from './pages/Dashboard';
 import { Markets } from './pages/Markets';
 import { Watchlist } from './pages/Watchlist';
 import { Analysis } from './pages/Analysis';
+import { PaperVsIndex } from './pages/PaperVsIndex';
 import { Strategy } from './pages/Strategy';
 import { History } from './pages/History';
 import { Settings } from './pages/Settings';
@@ -20,6 +21,7 @@ export function AppRoutes() {
       <Route path="/markets" element={<Markets />} />
       <Route path="/watchlist" element={<Watchlist />} />
       <Route path="/analysis" element={<Analysis />} />
+      <Route path="/paper" element={<PaperVsIndex />} />
       <Route path="/strategy" element={<Strategy />} />
       <Route path="/history" element={<History />} />
       <Route path="/settings" element={<Settings />} />
@@ -34,7 +36,7 @@ function MobileNav() {
       aria-label="Primary"
       className="fixed inset-x-0 bottom-0 z-20 border-t border-white/[0.06] bg-ink-950/90 backdrop-blur-xl lg:hidden"
     >
-      <div className="grid grid-cols-7">
+      <div className="grid grid-cols-8">
         {ROUTES.map((r) => {
           const Cmp = Icon[r.icon as IconName] ?? Icon.grid;
           return (

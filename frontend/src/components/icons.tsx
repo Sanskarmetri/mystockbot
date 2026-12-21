@@ -78,6 +78,11 @@ export const Icon = {
   cross: (p: SVGProps<SVGSVGElement>) => base(p, (<><path d="M6 6l12 12M18 6L6 18" /></>)),
   dot: (p: SVGProps<SVGSVGElement>) =>
     base(p, <circle cx="12" cy="12" r="4" fill="currentColor" stroke="none" />),
+  scale: (p: SVGProps<SVGSVGElement>) =>
+    base(p, (<>
+      <path d="M12 4v16M7.5 20h9M4 8h16" />
+      <path d="M7 8l-3 6a3 3 0 0 0 6 0zM17 8l-3 6a3 3 0 0 0 6 0z" />
+    </>)),
 };
 
 export type IconName = keyof typeof Icon;

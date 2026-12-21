@@ -180,3 +180,100 @@ export interface SafeConfig {
   };
   risk: Record<string, unknown>;
 }
+
+/* ---------- Paper vs Index (virtual money only) ---------- */
+export interface PaperFees {
+  turnover: number;
+  brokerage: number;
+  stt: number;
+  exchange_txn: number;
+  sebi: number;
+  stamp_duty: number;
+  gst: number;
+  total: number;
+}
+
+export interface PaperSnapshot {
+  month: string;
+  date: string;
+  contribution: number;
+  invested: number;
+  cash: number;
+  market_value: number;
+  value: number;
+  return_pct: number;
+  drawdown_pct: number;
+}
+
+export interface PaperHolding {
+  symbol: string;
+  exchange: string;
+  units: number;
+  last_close: number;
+  value: number;
+}
+
+export interface PaperTrade {
+  track: 'index' | 'picks';
+  month: string;
+  trade_date: string;
+  symbol: string;
+  exchange: string;
+  side: string;
+  quantity: number;
+  price: number;
+  close_price: number;
+  gross_value: number;
+  fees: PaperFees;
+  fees_total: number;
+  slippage_cost: number;
+  total_cost: number;
+  contribution: number;
+  rules_passed?: number;
+  rules_total?: number;
+  signal?: Signal;
+  trend_strength?: number;
+}
+
+export interface PaperTrack {
+  key: 'index' | 'picks';
+  label: string;
+  benchmark: boolean;
+  symbol: string | null;
+  exchange: string | null;
+  invested: number;
+  current_value: number;
+  return_pct: number;
+  max_drawdown_pct: number;
+  months_contributed: number;
+  fees_total: number;
+  slippage_total: number;
+  costs_total: number;
+  holdings: PaperHolding[];
+  snapshots: PaperSnapshot[];
+}
+
+export interface PaperSummary {
+  demo?: boolean;
+  status: 'ok' | 'insufficient_data';
+  disclaimer: string;
+  as_of_date: string | null;
+  monthly_contribution: number;
+  tracks: { index: PaperTrack; picks: PaperTrack };
+  benchmark: PaperTrack;
+  leader: 'index' | 'picks' | 'tie' | 'insufficient_data';
+  index_ahead: boolean;
+  summary_line: string;
+  behind_message: string;
+  trades: PaperTrade[];
+  warnings: string[];
+  config: {
+    monthly_contribution: number;
+    index_symbol: string;
+    index_exchange: string;
+    top_n: number;
+    start_date: string | null;
+    costs: Record<string, number>;
+    index_costs: Record<string, number>;
+  };
+}

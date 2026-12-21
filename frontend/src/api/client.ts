@@ -4,6 +4,7 @@ import type {
   BarsResponse,
   HistoryRow,
   MarketStatusResponse,
+  PaperSummary,
   SafeConfig,
   SeriesResponse,
   SignalResult,
@@ -81,4 +82,5 @@ export const api = {
   config: () => req<SafeConfig>('/api/config'),
   updateStrategy: (patch: Record<string, unknown>) =>
     req<SafeConfig>('/api/config/strategy', { method: 'PUT', body: JSON.stringify(patch) }),
+  paperSummary: () => req<PaperSummary>('/api/paper/summary'),
 };
