@@ -173,6 +173,14 @@ Default provider: **`yahoo`** — verified end-to-end the same day
 (63 real RELIANCE NSE daily bars fetched, validated, and stored; latest
 2026-10-09 session). `stooq` remains selectable via config.
 
+Coverage update **2026-12-21**: the full default watchlist (RELIANCE,
+HDFCBANK, INFY, TCS, TITAN — NSE) fetched politely (spaced requests,
+180-day lookback) with **125 fresh daily bars each**, latest session
+2026-12-21, zero errors/warnings, PK dedupe verified (RELIANCE gained
+62 new rows on top of the 63 stored). `/api/market/status` reports all
+five `has_data: true`, `stale: false`. DB rows are local-only
+(`data/*.db` is gitignored).
+
 ### Root cause of the Stooq failure
 
 `https://stooq.com/q/d/l/?s=reliance.in&i=d` returns **HTTP 200 with
