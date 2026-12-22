@@ -128,6 +128,11 @@ ml:
     alpha: 0.05                        # gate alpha after family-wide correction
   frozen_model_path: "reports/ml_frozen_models.joblib"      # saved trained frozen models
   frozen_metadata_path: "reports/ml_frozen_models.json"     # human-readable freeze metadata
+  profile_path: "reports/pipeline_profile.json"              # observability stage timing/memory profile
+  explainability_symbol: "RELIANCE"                          # chosen symbol for educational explainability
+  explainability_path: "reports/ml_explainability.json"      # feature importances + example predictions
+  leakage_demo_path: "reports/leakage_demo.json"             # delib. leaky WHAT-NOT-TO-DO demo results
+  scale_benchmark_path: "reports/scale_benchmark.json"       # Python/pandas/NumPy synthetic timing results
   models:
     - "logistic_regression"
     - "random_forest"

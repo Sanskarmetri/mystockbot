@@ -4,6 +4,7 @@ import type {
   BarsResponse,
   DailyReportResponse,
   HistoryRow,
+  HowItWorksResponse,
   MarketStatusResponse,
   MLViewResponse,
   PaperSummary,
@@ -88,4 +89,5 @@ export const api = {
   dailyReport: () => req<DailyReportResponse>('/api/analysis/report'),
   mlReport: (symbol: string) =>
     req<MLViewResponse>(`/api/ml/report?symbol=${encodeURIComponent(symbol)}`),
+  howItWorks: () => req<HowItWorksResponse>('/api/ml/how-it-works'),
 };

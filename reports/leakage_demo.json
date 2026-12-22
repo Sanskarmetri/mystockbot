@@ -1,0 +1,70 @@
+{
+  "available": true,
+  "status": "ok",
+  "demo": true,
+  "what_not_to_do": true,
+  "warning": "DEMONSTRATION ONLY \u2014 WHAT NOT TO DO: these deliberately leaky methods break chronological validation or use future data. Their inflated accuracy is an artifact, not a real result or an ML edge.",
+  "takeaway": "If an accuracy looks too good, inspect the split and feature timing first: random shuffles mix across time, and any feature built from a future close (or the target itself) leaks the answer. Honest evaluation is chronological, purged, cost-aware and corrected for multiple testing.",
+  "symbol": "RELIANCE",
+  "exchange": "NSE",
+  "model": "logistic_regression",
+  "generated_at": "2026-12-22T06:47:28.461032+00:00",
+  "data": {
+    "stored_rows": 1236,
+    "benchmark_rows": 1235,
+    "feature_rows": 1165,
+    "first_date": "2022-03-17",
+    "last_date": "2026-12-07",
+    "positive_label_rate": 0.44206,
+    "horizon_days": 10,
+    "label_definition": "1 when the stock's 10-session forward return strictly beats ^NSEI's 10-session forward return"
+  },
+  "results": {
+    "honest_walk_forward": {
+      "accuracy": 0.496124,
+      "precision": 0.418685,
+      "test_rows": 903,
+      "predicted_positive": 289,
+      "actual_positive": 408,
+      "label": "Honest: purged chronological walk-forward",
+      "rule_followed": "Expanding chronological train windows, a purge gap >= horizon, trailing-only features, and no random shuffling of rows.",
+      "folds": 8,
+      "model": "logistic_regression"
+    },
+    "leak_random_shuffle": {
+      "accuracy": 0.558219,
+      "precision": 0.526316,
+      "test_rows": 292,
+      "predicted_positive": 76,
+      "actual_positive": 133,
+      "label": "Leaky: random row shuffle",
+      "rule_broken": "Chronological order is destroyed: rows from the past and future are randomly mixed between train and test, so overlapping forward labels and autocorrelated neighbors can appear on both sides.",
+      "leaky_method": "sklearn train_test_split(shuffle=True) over all labeled rows",
+      "train_rows": 873,
+      "fit_mode": "fitted",
+      "random_state": 42,
+      "accuracy_inflation_vs_honest": 0.062095,
+      "model": "logistic_regression"
+    },
+    "leak_future_feature": {
+      "accuracy": 0.975637,
+      "precision": 0.989848,
+      "test_rows": 903,
+      "predicted_positive": 394,
+      "actual_positive": 408,
+      "label": "Leaky: future-data feature",
+      "rule_broken": "Adds future_10d_excess_return = forward_return - benchmark_forward_return as a feature. It is computed from closes 10 sessions into the future and is effectively the answer key for the label.",
+      "leaked_feature": "future_10d_excess_return",
+      "leaky_method": "same purged walk-forward folds, but with a feature derived from the future target window",
+      "folds": 8,
+      "fit_mode": "fitted",
+      "accuracy_inflation_vs_honest": 0.479513,
+      "model": "logistic_regression"
+    }
+  },
+  "inflation_summary": {
+    "honest_accuracy": 0.496124,
+    "random_shuffle_inflation": 0.062095,
+    "future_feature_inflation": 0.479513
+  }
+}

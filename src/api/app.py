@@ -22,6 +22,7 @@ from src.analysis.daily_report import build_daily_report
 from src.analysis.report import AnalysisReport, analysis_series, analyze_symbol
 from src.config import load_config
 from src.logging_utils import get_logger
+from src.ml.education import build_how_it_works_payload
 from src.ml.report import build_ml_api_payload, load_ml_report
 from src.marketdata.trading_calendar import (
     bar_staleness,
@@ -422,6 +423,21 @@ def create_app() -> FastAPI:
             return build_ml_api_payload(load_ml_report(cfg), sym)
         except Exception as e:
             raise HTTPException(status_code=500, detail=f"ML report unavailable: {e}")
+
+    @app.get("/api/ml/how-it-works")
+    def ml_how_it_works() -> dict[str, Any]:
+        """Additive educational payload: pipeline profile, explainability, demos.
+
+        Existing ``/api/ml/report`` contract is untouched. Missing artifacts are
+        returned honestly as ``available: false``; no server file paths leak.
+        """
+        cfg = _load_app_config()
+        try:
+            return build_how_it_works_payload(cfg)
+        except Exception as e:
+            raise HTTPException(
+                status_code=500, detail=f"how-it-works artifacts unavailable: {e}"
+            )
 
     @app.post("/api/signals/evaluate", response_model=SignalResult)
     def signal_evaluate(body: EvaluateRequest) -> SignalResult:

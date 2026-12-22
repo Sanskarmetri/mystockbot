@@ -49,6 +49,13 @@ from src.ml.hardening import (
     summarize_walk_forward_windows,
 )
 from src.ml.models import MODEL_NAMES
+from src.ml.profiling import (
+    DEFAULT_PROFILE_RELATIVE_PATH,
+    PipelineProfiler,
+    resolve_profile_path,
+    stage_ctx,
+    write_pipeline_profile,
+)
 from src.ml.report import DEFAULT_REPORT_RELATIVE_PATH, resolve_report_path
 from src.ml.validation import (
     beats_all_baselines,
@@ -88,6 +95,11 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "multiple_testing_alpha": 0.05,
     "frozen_model_path": "reports/ml_frozen_models.joblib",
     "frozen_metadata_path": "reports/ml_frozen_models.json",
+    "profile_path": DEFAULT_PROFILE_RELATIVE_PATH,
+    "explainability_symbol": "RELIANCE",
+    "explainability_path": "reports/ml_explainability.json",
+    "leakage_demo_path": "reports/leakage_demo.json",
+    "scale_benchmark_path": "reports/scale_benchmark.json",
 }
 
 
@@ -271,6 +283,32 @@ def get_ml_settings(cfg: dict[str, Any]) -> dict[str, Any]:
         if not frozen_metadata_path:
             raise ValueError("ml.frozen_metadata_path must be non-empty")
 
+    profile_path = str(
+        ml_cfg.get("profile_path", DEFAULT_SETTINGS["profile_path"])
+    ).strip()
+    if not profile_path:
+        raise ValueError("ml.profile_path must be non-empty")
+    explainability_symbol = str(
+        ml_cfg.get("explainability_symbol", DEFAULT_SETTINGS["explainability_symbol"])
+    ).strip().upper()
+    if not explainability_symbol:
+        raise ValueError("ml.explainability_symbol must be non-empty")
+    explainability_path = str(
+        ml_cfg.get("explainability_path", DEFAULT_SETTINGS["explainability_path"])
+    ).strip()
+    if not explainability_path:
+        raise ValueError("ml.explainability_path must be non-empty")
+    leakage_demo_path = str(
+        ml_cfg.get("leakage_demo_path", DEFAULT_SETTINGS["leakage_demo_path"])
+    ).strip()
+    if not leakage_demo_path:
+        raise ValueError("ml.leakage_demo_path must be non-empty")
+    scale_benchmark_path = str(
+        ml_cfg.get("scale_benchmark_path", DEFAULT_SETTINGS["scale_benchmark_path"])
+    ).strip()
+    if not scale_benchmark_path:
+        raise ValueError("ml.scale_benchmark_path must be non-empty")
+
     return {
         "lookback_days": lookback_days,
         "benchmark_symbol": bench_symbol,
@@ -290,6 +328,11 @@ def get_ml_settings(cfg: dict[str, Any]) -> dict[str, Any]:
         "multiple_testing": {"correction": mt_correction, "alpha": mt_alpha},
         "frozen_model_path": frozen_model_path,
         "frozen_metadata_path": frozen_metadata_path,
+        "profile_path": profile_path,
+        "explainability_symbol": explainability_symbol,
+        "explainability_path": explainability_path,
+        "leakage_demo_path": leakage_demo_path,
+        "scale_benchmark_path": scale_benchmark_path,
     }
 
 
@@ -325,6 +368,7 @@ def fetch_ml_history(
     provider: MarketDataProvider | None = None,
     sleep: Callable[[float], None] = time.sleep,
     log: logging.Logger | None = None,
+    profiler: PipelineProfiler | None = None,
 ) -> dict[str, Any]:
     """Fetch ~5y daily bars for watchlist + universe + benchmark via existing provider.
 
@@ -343,6 +387,15 @@ def fetch_ml_history(
     backoff = float(settings["backoff_seconds"])
     max_attempts = int(settings["max_attempts"])
     symbols = ml_symbols(cfg, settings)
+    fetch_begin = (
+        profiler.begin(
+            "fetch",
+            rows_in=len(symbols),
+            operation="provider_fetch",
+            row_counts={"symbols_requested": len(symbols)},
+        )
+        if profiler is not None else None
+    )
 
     prov = provider or get_provider(str(data_cfg.get("provider", "yahoo")), data_cfg)
     prov_name = str(getattr(prov, "name", "") or data_cfg.get("default_source", ""))
@@ -365,6 +418,19 @@ def fetch_ml_history(
     if not symbols:
         report["status"] = "skipped"
         report["warnings"].append("ML symbol list is empty — nothing to fetch.")
+        if profiler is not None and fetch_begin is not None:
+            profiler.end(
+                fetch_begin,
+                rows_in=0,
+                rows_out=0,
+                row_counts={
+                    "symbols_requested": 0,
+                    "symbols_ok": 0,
+                    "symbols_failed": 0,
+                    "rows_fetched": 0,
+                    "rows_saved": 0,
+                },
+            )
         return report
 
     lg.info(
@@ -438,6 +504,22 @@ def fetch_ml_history(
         report["status"] = "partial_failure"
     elif failed:
         report["status"] = "failed"
+    if profiler is not None and fetch_begin is not None:
+        rows_fetched = sum(int(r.get("fetched") or 0) for r in report["results"])
+        rows_saved = sum(int(r.get("saved") or 0) for r in report["results"])
+        profiler.end(
+            fetch_begin,
+            rows_in=len(symbols),
+            rows_out=rows_fetched,
+            row_counts={
+                "symbols_requested": len(symbols),
+                "symbols_ok": len(ok),
+                "symbols_failed": len(failed),
+                "rows_fetched": rows_fetched,
+                "rows_saved": rows_saved,
+                "attempts": sum(int(r.get("attempts") or 0) for r in report["results"]),
+            },
+        )
     return report
 
 
@@ -563,6 +645,9 @@ def run_ml_research(
     include_curves: bool = False,
     freeze_models: bool = False,
     frozen_on: Any = None,
+    profiler: PipelineProfiler | None = None,
+    write_profile: bool = False,
+    profile_path: str | Path | None = None,
 ) -> dict[str, Any]:
     """Evaluate all stored watchlist + universe symbols vs baselines (OOS).
 
@@ -573,6 +658,9 @@ def run_ml_research(
     strictly beats all three baselines AND survives the family-wide
     multiple-testing correction over every tested symbol x model combination.
     """
+    prof = profiler if profiler is not None else (
+        PipelineProfiler() if write_profile else None
+    )
     settings = get_ml_settings(cfg)
     db = _resolve_db(cfg, db_path)
     data_cfg = cfg.get("data", {}) or {}
@@ -584,9 +672,23 @@ def run_ml_research(
 
     bench_symbol = settings["benchmark_symbol"]
     bench_exchange = settings["benchmark_exchange"]
+    bench_load = (
+        prof.begin(
+            "fetch", rows_in=1, operation="stored_db_load",
+            row_counts={"symbols": 1, "stored_bars": 0},
+        )
+        if prof is not None else None
+    )
     bench_rows = storage.get_bars(
         bench_symbol, bench_exchange, source, frequency, lookback_rows, db
     )
+    if prof is not None and bench_load is not None:
+        prof.end(
+            bench_load,
+            rows_in=1,
+            rows_out=len(bench_rows),
+            row_counts={"symbols": 1, "stored_bars": len(bench_rows)},
+        )
 
     fetch_list = ml_symbols(cfg, settings)
     candidates = [
@@ -630,7 +732,21 @@ def run_ml_research(
             )
             report["symbols"][sym] = entry
             continue
+        row_load = (
+            prof.begin(
+                "fetch", rows_in=1, operation="stored_db_load",
+                row_counts={"symbols": 1, "stored_bars": 0},
+            )
+            if prof is not None else None
+        )
         rows = storage.get_bars(sym, exch, source, frequency, lookback_rows, db)
+        if prof is not None and row_load is not None:
+            prof.end(
+                row_load,
+                rows_in=1,
+                rows_out=len(rows),
+                row_counts={"symbols": 1, "stored_bars": len(rows)},
+            )
         if not rows:
             report["symbols"][sym] = _insufficient_entry(
                 sym, exch, "no stored daily bars — fetch history before evaluating",
@@ -638,11 +754,18 @@ def run_ml_research(
             )
             continue
         try:
-            frame = build_feature_frame(
-                rows, bench_rows,
-                horizon_days=settings["target_horizon_days"],
-                **analysis_params,
-            )
+            with stage_ctx(
+                prof, "feature_build",
+                rows_in=len(rows),
+                row_counts={"symbols": 1, "feature_rows": 0},
+            ) as feat_stage:
+                frame = build_feature_frame(
+                    rows, bench_rows,
+                    horizon_days=settings["target_horizon_days"],
+                    **analysis_params,
+                )
+                feat_stage.rows_out = len(frame)
+                feat_stage.row_counts["feature_rows"] = len(frame)
             if frame.empty:
                 report["symbols"][sym] = _insufficient_entry(
                     sym, exch,
@@ -651,13 +774,29 @@ def run_ml_research(
                     stored_rows=len(rows), feature_rows=0,
                 )
                 continue
-            splits = expanding_walk_forward_splits(
-                len(frame),
-                min_train_size=settings["min_train_days"],
-                test_size=settings["test_days"],
-                gap_days=settings["gap_days"],
-                horizon_days=settings["target_horizon_days"],
-            )
+            with stage_ctx(
+                prof, "walk_forward",
+                rows_in=len(frame),
+                row_counts={
+                    "symbols": 1,
+                    "folds": 0,
+                    "train_rows": 0,
+                    "test_rows": 0,
+                },
+            ) as wf_stage:
+                splits = expanding_walk_forward_splits(
+                    len(frame),
+                    min_train_size=settings["min_train_days"],
+                    test_size=settings["test_days"],
+                    gap_days=settings["gap_days"],
+                    horizon_days=settings["target_horizon_days"],
+                )
+                wf_stage.rows_out = sum(int(s.test_size) for s in splits)
+                wf_stage.row_counts["folds"] = len(splits)
+                wf_stage.row_counts["train_rows"] = sum(
+                    int(s.train_size) for s in splits
+                )
+                wf_stage.row_counts["test_rows"] = wf_stage.rows_out
             if not splits:
                 report["symbols"][sym] = _insufficient_entry(
                     sym, exch,
@@ -676,6 +815,7 @@ def run_ml_research(
                 symbol=sym, exchange=exch,
                 analysis_params=analysis_params,
                 include_curves=include_curves,
+                profiler=prof,
             )
         except ValueError as e:
             report["symbols"][sym] = _insufficient_entry(
@@ -741,6 +881,15 @@ def run_ml_research(
         report["symbols"][sym] = entry
 
     symbols = report["symbols"]
+    gate_begin = (
+        prof.begin(
+            "evaluation",
+            rows_in=1,
+            operation="multiple_testing_and_summary",
+            row_counts={"multiple_testing_tests": 0, "symbols_evaluated": 0},
+        )
+        if prof is not None else None
+    )
     # Family-wide correction across every tested symbol x model combination,
     # applied BEFORE a symbol may pass the show-view gate.
     mt_cfg = settings["multiple_testing"]
@@ -838,11 +987,24 @@ def run_ml_research(
         ),
     }
 
+    if prof is not None and gate_begin is not None:
+        prof.end(
+            gate_begin,
+            rows_in=len(symbols),
+            rows_out=len(evaluated_syms),
+            row_counts={
+                "multiple_testing_tests": int(control["combinations_tested"]),
+                "symbols_evaluated": len(evaluated_syms),
+            },
+        )
+
     if freeze_models:
         from src.ml.frozen import freeze_trained_models
         report["frozen_forward_test"] = freeze_trained_models(
             cfg, db, report=report, frozen_on=frozen_on
         )
+    if write_profile and prof is not None:
+        write_pipeline_profile(prof, cfg=cfg, path=profile_path)
     return report
 
 
@@ -886,9 +1048,10 @@ def main(argv: list[str] | None = None) -> int:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     cfg = load_config(args.config)
     db = _resolve_db(cfg, args.db)
+    profiler = PipelineProfiler() if (args.fetch or args.report) else None
 
     if args.fetch:
-        fetched = fetch_ml_history(cfg, db)
+        fetched = fetch_ml_history(cfg, db, profiler=profiler)
         print(json.dumps(_json_safe({
             "status": fetched["status"],
             "provider": fetched["provider"],
@@ -899,16 +1062,23 @@ def main(argv: list[str] | None = None) -> int:
             "failed_symbols": fetched["failed_symbols"],
             "failure_diagnostics": fetched.get("failure_diagnostics", {}),
             "warnings": fetched["warnings"],
+            "profile_path": (
+                str(resolve_profile_path(cfg)) if profiler is not None else None
+            ),
         }), indent=2))
+        if not args.report and profiler is not None:
+            write_pipeline_profile(profiler, cfg=cfg)
 
     if args.report:
         should_freeze = not args.no_freeze
         report = run_ml_research(
-            cfg, db, freeze_models=should_freeze, frozen_on=args.frozen_on
+            cfg, db, freeze_models=should_freeze, frozen_on=args.frozen_on,
+            profiler=profiler, write_profile=True,
         )
         out_path = write_ml_report(report, cfg=cfg)
         print(json.dumps(_json_safe({
             "report_path": str(out_path),
+            "profile_path": str(resolve_profile_path(cfg)),
             "generated_at": report["generated_at"],
             "summary": report["summary"],
             "frozen_forward_test": report.get("frozen_forward_test"),

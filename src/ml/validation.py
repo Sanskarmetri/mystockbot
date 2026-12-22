@@ -26,6 +26,7 @@ from src.ml.constants import ML_DISCLAIMER, NO_ML_EDGE_MESSAGE
 from src.ml.features import FEATURE_COLUMNS
 from src.ml.hardening import non_overlapping_accuracy
 from src.ml.models import MODEL_NAMES, fit_predict
+from src.ml.profiling import stage_ctx
 from src.strategy.baseline import evaluate
 from src.strategy.models import StrategyConfig
 
@@ -361,6 +362,7 @@ def evaluate_models_and_baselines(
     exchange: str = "NSE",
     analysis_params: dict[str, int] | None = None,
     include_curves: bool = False,
+    profiler: Any | None = None,
 ) -> dict[str, Any]:
     """Run OOS walk-forward models, rules engine and passive baselines.
 
@@ -389,29 +391,50 @@ def evaluate_models_and_baselines(
             x_train = x[split.train_start:split.train_end]
             y_train = y[split.train_start:split.train_end]
             x_test = x[split.test_start:split.test_end]
-            preds[split.test_start:split.test_end] = fit_predict(
-                name, x_train, y_train, x_test
-            )
+            with stage_ctx(
+                profiler, "training",
+                rows_in=len(x_train), rows_out=len(x_test),
+                row_counts={
+                    "model_fits": 1,
+                    "train_rows": len(x_train),
+                    "test_rows": len(x_test),
+                },
+                operation=f"fold_fit:{name}",
+                trace_python=False,
+            ):
+                preds[split.test_start:split.test_end] = fit_predict(
+                    name, x_train, y_train, x_test
+                )
         if np.any(preds[test_positions] < 0):
             raise ValueError(f"unpredicted OOS rows for {name}")
         model_predictions[name] = preds
-        cls = classification_metrics(y[test_positions], preds[test_positions])
-        signals = {pos: bool(preds[pos] == 1) for pos in schedule}
-        metrics = simulate_strategy(
-            frame, signals, horizon_days, cost_pct, schedule=schedule,
-            include_curve=include_curves,
-        )
-        metrics.update(cls)
-        # Raw one-sided p-value on non-overlapping horizon-spaced OOS periods.
-        # The family-wide correction is applied after all symbols are evaluated.
-        effective = non_overlapping_accuracy(y, preds, schedule)
-        metrics.update(effective)
-        metrics.update({
-            "model": name,
-            "folds": len(splits),
-            "long_signals_in_schedule": int(sum(signals.values())),
-        })
-        models[name] = metrics
+        with stage_ctx(
+            profiler, "evaluation",
+            rows_in=len(test_positions), rows_out=len(schedule),
+            row_counts={
+                "models_evaluated": 1,
+                "oos_rows": len(test_positions),
+                "rebalance_periods": len(schedule),
+            },
+            operation=f"model_metrics:{name}",
+        ):
+            cls = classification_metrics(y[test_positions], preds[test_positions])
+            signals = {pos: bool(preds[pos] == 1) for pos in schedule}
+            metrics = simulate_strategy(
+                frame, signals, horizon_days, cost_pct, schedule=schedule,
+                include_curve=include_curves,
+            )
+            metrics.update(cls)
+            # Raw one-sided p-value on non-overlapping horizon-spaced OOS periods.
+            # The family-wide correction is applied after all symbols are evaluated.
+            effective = non_overlapping_accuracy(y, preds, schedule)
+            metrics.update(effective)
+            metrics.update({
+                "model": name,
+                "folds": len(splits),
+                "long_signals_in_schedule": int(sum(signals.values())),
+            })
+            models[name] = metrics
 
     cfg = strategy_cfg or StrategyConfig()
     rule_cache: dict[int, bool] = {}
@@ -424,73 +447,88 @@ def evaluate_models_and_baselines(
             )
         return rule_cache[pos]
 
-    rule_signals: dict[int, bool] = {pos: rule_signal_at(pos) for pos in schedule}
-    rules_metrics = simulate_strategy(
-        frame, rule_signals, horizon_days, cost_pct, schedule=schedule,
-        include_curve=include_curves,
-    )
-    rules_metrics.update({
-        "label": "6-rule deterministic engine",
-        "buy_signals_in_schedule": int(sum(rule_signals.values())),
-    })
+    with stage_ctx(
+        profiler, "evaluation",
+        rows_in=len(schedule), rows_out=len(schedule),
+        row_counts={
+            "baseline_evaluations": 3,
+            "rebalance_periods": len(schedule),
+        },
+        operation="baselines",
+    ):
+        rule_signals: dict[int, bool] = {pos: rule_signal_at(pos) for pos in schedule}
+        rules_metrics = simulate_strategy(
+            frame, rule_signals, horizon_days, cost_pct, schedule=schedule,
+            include_curve=include_curves,
+        )
+        rules_metrics.update({
+            "label": "6-rule deterministic engine",
+            "buy_signals_in_schedule": int(sum(rule_signals.values())),
+        })
 
-    first_pos, last_pos = schedule[0], schedule[-1]
-    buy_hold = buy_and_hold_metrics(
-        frame, first_pos, last_pos, cost_pct, benchmark=False,
-        include_curve=include_curves,
-    )
-    buy_hold["label"] = "Buy & hold"
-    nifty = buy_and_hold_metrics(
-        frame, first_pos, last_pos, cost_pct, benchmark=True,
-        include_curve=include_curves,
-    )
-    nifty["label"] = "Nifty 50 (^NSEI benchmark)"
+        first_pos, last_pos = schedule[0], schedule[-1]
+        buy_hold = buy_and_hold_metrics(
+            frame, first_pos, last_pos, cost_pct, benchmark=False,
+            include_curve=include_curves,
+        )
+        buy_hold["label"] = "Buy & hold"
+        nifty = buy_and_hold_metrics(
+            frame, first_pos, last_pos, cost_pct, benchmark=True,
+            include_curve=include_curves,
+        )
+        nifty["label"] = "Nifty 50 (^NSEI benchmark)"
 
     # Per-fold return breakdown for robustness diagnostics (window shares).
     fold_results: list[dict[str, Any]] = []
-    for split in splits:
-        fold_schedule = rebalance_schedule(
-            split.test_end, split.test_start, horizon_days
-        )
-        fold_schedule = [
-            p for p in fold_schedule if split.test_start <= p < split.test_end
-        ]
-        if not fold_schedule:
-            continue
-        fold_model_returns: dict[str, float] = {}
-        for name, preds in model_predictions.items():
-            fold_signals = {p: bool(preds[p] == 1) for p in fold_schedule}
-            fold_metrics = simulate_strategy(
-                frame, fold_signals, horizon_days, cost_pct,
+    with stage_ctx(
+        profiler, "evaluation",
+        rows_in=len(splits), row_counts={"folds_evaluated": len(splits)},
+        operation="fold_robustness",
+    ) as fold_stage:
+        for split in splits:
+            fold_schedule = rebalance_schedule(
+                split.test_end, split.test_start, horizon_days
+            )
+            fold_schedule = [
+                p for p in fold_schedule if split.test_start <= p < split.test_end
+            ]
+            if not fold_schedule:
+                continue
+            fold_stage.rows_out += len(fold_schedule)
+            fold_model_returns: dict[str, float] = {}
+            for name, preds in model_predictions.items():
+                fold_signals = {p: bool(preds[p] == 1) for p in fold_schedule}
+                fold_metrics = simulate_strategy(
+                    frame, fold_signals, horizon_days, cost_pct,
+                    schedule=fold_schedule, include_curve=False,
+                )
+                fold_model_returns[name] = float(fold_metrics["return_pct"])
+            fold_rule_signals = {p: rule_signal_at(p) for p in fold_schedule}
+            fold_rules = simulate_strategy(
+                frame, fold_rule_signals, horizon_days, cost_pct,
                 schedule=fold_schedule, include_curve=False,
             )
-            fold_model_returns[name] = float(fold_metrics["return_pct"])
-        fold_rule_signals = {p: rule_signal_at(p) for p in fold_schedule}
-        fold_rules = simulate_strategy(
-            frame, fold_rule_signals, horizon_days, cost_pct,
-            schedule=fold_schedule, include_curve=False,
-        )
-        fold_first, fold_last = fold_schedule[0], fold_schedule[-1]
-        fold_bh = buy_and_hold_metrics(
-            frame, fold_first, fold_last, cost_pct, benchmark=False,
-            include_curve=False,
-        )
-        fold_nifty = buy_and_hold_metrics(
-            frame, fold_first, fold_last, cost_pct, benchmark=True,
-            include_curve=False,
-        )
-        fold_results.append({
-            "fold": split.fold,
-            "test_start_date": str(frame["date"].iloc[split.test_start]),
-            "test_end_date": str(frame["date"].iloc[split.test_end - 1]),
-            "rebalance_periods": len(fold_schedule),
-            "models_return_pct": fold_model_returns,
-            "baselines_return_pct": {
-                "rules_engine": float(fold_rules["return_pct"]),
-                "buy_and_hold": float(fold_bh["return_pct"]),
-                "nifty": float(fold_nifty["return_pct"]),
-            },
-        })
+            fold_first, fold_last = fold_schedule[0], fold_schedule[-1]
+            fold_bh = buy_and_hold_metrics(
+                frame, fold_first, fold_last, cost_pct, benchmark=False,
+                include_curve=False,
+            )
+            fold_nifty = buy_and_hold_metrics(
+                frame, fold_first, fold_last, cost_pct, benchmark=True,
+                include_curve=False,
+            )
+            fold_results.append({
+                "fold": split.fold,
+                "test_start_date": str(frame["date"].iloc[split.test_start]),
+                "test_end_date": str(frame["date"].iloc[split.test_end - 1]),
+                "rebalance_periods": len(fold_schedule),
+                "models_return_pct": fold_model_returns,
+                "baselines_return_pct": {
+                    "rules_engine": float(fold_rules["return_pct"]),
+                    "buy_and_hold": float(fold_bh["return_pct"]),
+                    "nifty": float(fold_nifty["return_pct"]),
+                },
+            })
 
     return {
         "models": models,

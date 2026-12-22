@@ -1,0 +1,789 @@
+{
+  "available": true,
+  "status": "ok",
+  "symbol": "RELIANCE",
+  "exchange": "NSE",
+  "generated_at": "2026-12-22T06:48:06.989638+00:00",
+  "disclaimer": "Educational diagnostic of a historical research model; not investment advice and not a causal claim. Held-out metrics describe this sample only.",
+  "methodology": "The chosen symbol's feature frame is rebuilt from stored daily bars only. The most recent complete chronological expanding walk-forward fold is used (falling back to the last fold if none is complete): every model is fitted on its training rows only and evaluated on its purged held-out test rows. Feature importances are sklearn permutation_importance (scoring='accuracy', 5 repeats, random_state=42) on those test rows; each value is the mean accuracy drop when that feature is shuffled. Example predictions are deterministic held-out rows; logistic examples also show standardized coefficient-times-value log-odds contributions.",
+  "importance_is_not_causation": "Feature importance is not causation: permutation importance only measures how much this fitted model's held-out accuracy dropped when one feature's values were shuffled. It is specific to this model, fold and historical sample; correlated features can share or mask importance, and changing a feature in the real world would not necessarily change future returns.",
+  "target_horizon_days": 10,
+  "feature_list": [
+    {
+      "name": "ret_1d",
+      "description": "1-session close-to-close return"
+    },
+    {
+      "name": "ret_5d",
+      "description": "5-session close-to-close return"
+    },
+    {
+      "name": "ret_10d",
+      "description": "10-session close-to-close return"
+    },
+    {
+      "name": "ret_20d",
+      "description": "20-session close-to-close return"
+    },
+    {
+      "name": "ret_60d",
+      "description": "60-session close-to-close return"
+    },
+    {
+      "name": "rsi_14",
+      "description": "Wilder RSI(14) from trailing closes"
+    },
+    {
+      "name": "macd_line",
+      "description": "MACD line (12,26) divided by close"
+    },
+    {
+      "name": "macd_signal",
+      "description": "MACD signal line (9) divided by close"
+    },
+    {
+      "name": "macd_histogram",
+      "description": "MACD histogram (line - signal) divided by close"
+    },
+    {
+      "name": "atr_pct",
+      "description": "Wilder ATR(14) as a percentage of close"
+    },
+    {
+      "name": "volatility_20d",
+      "description": "standard deviation of daily returns over the trailing 20 sessions"
+    },
+    {
+      "name": "ma20_dist",
+      "description": "close / 20-session simple moving average - 1"
+    },
+    {
+      "name": "ma50_dist",
+      "description": "close / 50-session simple moving average - 1"
+    },
+    {
+      "name": "ma20_ma50_spread",
+      "description": "20-session SMA / 50-session SMA - 1"
+    },
+    {
+      "name": "volume_change",
+      "description": "volume / prior 20-session average volume - 1"
+    },
+    {
+      "name": "rs_5d",
+      "description": "5-session stock return minus 5-session benchmark return"
+    },
+    {
+      "name": "rs_20d",
+      "description": "20-session stock return minus 20-session benchmark return"
+    },
+    {
+      "name": "rs_60d",
+      "description": "60-session stock return minus 60-session benchmark return"
+    }
+  ],
+  "selection_source": "report.best_model",
+  "best_model": "gradient_boosting",
+  "chosen_model": "gradient_boosting",
+  "models": {
+    "logistic_regression": {
+      "model": "logistic_regression",
+      "method": "permutation_importance",
+      "scoring": "accuracy",
+      "n_repeats": 5,
+      "random_state": 42,
+      "test_rows": 126,
+      "test_accuracy": 0.531746,
+      "test_precision": 0.310345,
+      "feature_importances": [
+        {
+          "rank": 1,
+          "feature": "atr_pct",
+          "description": "Wilder ATR(14) as a percentage of close",
+          "importance_mean": 0.063492,
+          "importance_std": 0.018781,
+          "unit": "accuracy_drop_fraction"
+        },
+        {
+          "rank": 2,
+          "feature": "rs_20d",
+          "description": "20-session stock return minus 20-session benchmark return",
+          "importance_mean": 0.063492,
+          "importance_std": 0.023543,
+          "unit": "accuracy_drop_fraction"
+        },
+        {
+          "rank": 3,
+          "feature": "macd_signal",
+          "description": "MACD signal line (9) divided by close",
+          "importance_mean": 0.060317,
+          "importance_std": 0.030367,
+          "unit": "accuracy_drop_fraction"
+        },
+        {
+          "rank": 4,
+          "feature": "ret_60d",
+          "description": "60-session close-to-close return",
+          "importance_mean": 0.057143,
+          "importance_std": 0.026275,
+          "unit": "accuracy_drop_fraction"
+        },
+        {
+          "rank": 5,
+          "feature": "macd_line",
+          "description": "MACD line (12,26) divided by close",
+          "importance_mean": 0.042857,
+          "importance_std": 0.024896,
+          "unit": "accuracy_drop_fraction"
+        },
+        {
+          "rank": 6,
+          "feature": "ma20_dist",
+          "description": "close / 20-session simple moving average - 1",
+          "importance_mean": 0.036508,
+          "importance_std": 0.02637,
+          "unit": "accuracy_drop_fraction"
+        },
+        {
+          "rank": 7,
+          "feature": "volume_change",
+          "description": "volume / prior 20-session average volume - 1",
+          "importance_mean": 0.01746,
+          "importance_std": 0.027676,
+          "unit": "accuracy_drop_fraction"
+        },
+        {
+          "rank": 8,
+          "feature": "ret_1d",
+          "description": "1-session close-to-close return",
+          "importance_mean": 0.003175,
+          "importance_std": 0.013838,
+          "unit": "accuracy_drop_fraction"
+        },
+        {
+          "rank": 9,
+          "feature": "rsi_14",
+          "description": "Wilder RSI(14) from trailing closes",
+          "importance_mean": -0.003175,
+          "importance_std": 0.018511,
+          "unit": "accuracy_drop_fraction"
+        },
+        {
+          "rank": 10,
+          "feature": "rs_5d",
+          "description": "5-session stock return minus 5-session benchmark return",
+          "importance_mean": -0.003175,
+          "importance_std": 0.011878,
+          "unit": "accuracy_drop_fraction"
+        },
+        {
+          "rank": 11,
+          "feature": "macd_histogram",
+          "description": "MACD histogram (line - signal) divided by close",
+          "importance_mean": -0.006349,
+          "importance_std": 0.010529,
+          "unit": "accuracy_drop_fraction"
+        },
+        {
+          "rank": 12,
+          "feature": "ma50_dist",
+          "description": "close / 50-session simple moving average - 1",
+          "importance_mean": -0.006349,
+          "importance_std": 0.036335,
+          "unit": "accuracy_drop_fraction"
+        },
+        {
+          "rank": 13,
+          "feature": "ret_5d",
+          "description": "5-session close-to-close return",
+          "importance_mean": -0.006349,
+          "importance_std": 0.027217,
+          "unit": "accuracy_drop_fraction"
+        },
+        {
+          "rank": 14,
+          "feature": "ret_20d",
+          "description": "20-session close-to-close return",
+          "importance_mean": -0.011111,
+          "importance_std": 0.021648,
+          "unit": "accuracy_drop_fraction"
+        },
+        {
+          "rank": 15,
+          "feature": "volatility_20d",
+          "description": "standard deviation of daily returns over the trailing 20 sessions",
+          "importance_mean": -0.012698,
+          "importance_std": 0.009524,
+          "unit": "accuracy_drop_fraction"
+        },
+        {
+          "rank": 16,
+          "feature": "ma20_ma50_spread",
+          "description": "20-session SMA / 50-session SMA - 1",
+          "importance_mean": -0.019048,
+          "importance_std": 0.027309,
+          "unit": "accuracy_drop_fraction"
+        },
+        {
+          "rank": 17,
+          "feature": "ret_10d",
+          "description": "10-session close-to-close return",
+          "importance_mean": -0.019048,
+          "importance_std": 0.021058,
+          "unit": "accuracy_drop_fraction"
+        },
+        {
+          "rank": 18,
+          "feature": "rs_60d",
+          "description": "60-session stock return minus 60-session benchmark return",
+          "importance_mean": -0.085714,
+          "importance_std": 0.038359,
+          "unit": "accuracy_drop_fraction"
+        }
+      ]
+    },
+    "random_forest": {
+      "model": "random_forest",
+      "method": "permutation_importance",
+      "scoring": "accuracy",
+      "n_repeats": 5,
+      "random_state": 42,
+      "test_rows": 126,
+      "test_accuracy": 0.65873,
+      "test_precision": 0.619048,
+      "feature_importances": [
+        {
+          "rank": 1,
+          "feature": "rs_20d",
+          "description": "20-session stock return minus 20-session benchmark return",
+          "importance_mean": 0.034921,
+          "importance_std": 0.009524,
+          "unit": "accuracy_drop_fraction"
+        },
+        {
+          "rank": 2,
+          "feature": "atr_pct",
+          "description": "Wilder ATR(14) as a percentage of close",
+          "importance_mean": 0.031746,
+          "importance_std": 0.017388,
+          "unit": "accuracy_drop_fraction"
+        },
+        {
+          "rank": 3,
+          "feature": "rs_60d",
+          "description": "60-session stock return minus 60-session benchmark return",
+          "importance_mean": 0.031746,
+          "importance_std": 0.010039,
+          "unit": "accuracy_drop_fraction"
+        },
+        {
+          "rank": 4,
+          "feature": "volatility_20d",
+          "description": "standard deviation of daily returns over the trailing 20 sessions",
+          "importance_mean": 0.028571,
+          "importance_std": 0.009524,
+          "unit": "accuracy_drop_fraction"
+        },
+        {
+          "rank": 5,
+          "feature": "ma20_dist",
+          "description": "close / 20-session simple moving average - 1",
+          "importance_mean": 0.022222,
+          "importance_std": 0.011664,
+          "unit": "accuracy_drop_fraction"
+        },
+        {
+          "rank": 6,
+          "feature": "macd_signal",
+          "description": "MACD signal line (9) divided by close",
+          "importance_mean": 0.022222,
+          "importance_std": 0.018374,
+          "unit": "accuracy_drop_fraction"
+        },
+        {
+          "rank": 7,
+          "feature": "ma50_dist",
+          "description": "close / 50-session simple moving average - 1",
+          "importance_mean": 0.015873,
+          "importance_std": 0.015058,
+          "unit": "accuracy_drop_fraction"
+        },
+        {
+          "rank": 8,
+          "feature": "ret_1d",
+          "description": "1-session close-to-close return",
+          "importance_mean": 0.012698,
+          "importance_std": 0.008094,
+          "unit": "accuracy_drop_fraction"
+        },
+        {
+          "rank": 9,
+          "feature": "ret_20d",
+          "description": "20-session close-to-close return",
+          "importance_mean": 0.011111,
+          "importance_std": 0.003888,
+          "unit": "accuracy_drop_fraction"
+        },
+        {
+          "rank": 10,
+          "feature": "rsi_14",
+          "description": "Wilder RSI(14) from trailing closes",
+          "importance_mean": 0.007937,
+          "importance_std": 0.014197,
+          "unit": "accuracy_drop_fraction"
+        },
+        {
+          "rank": 11,
+          "feature": "ret_10d",
+          "description": "10-session close-to-close return",
+          "importance_mean": 0.007937,
+          "importance_std": 0.005019,
+          "unit": "accuracy_drop_fraction"
+        },
+        {
+          "rank": 12,
+          "feature": "rs_5d",
+          "description": "5-session stock return minus 5-session benchmark return",
+          "importance_mean": 0.004762,
+          "importance_std": 0.008094,
+          "unit": "accuracy_drop_fraction"
+        },
+        {
+          "rank": 13,
+          "feature": "volume_change",
+          "description": "volume / prior 20-session average volume - 1",
+          "importance_mean": 0.001587,
+          "importance_std": 0.003175,
+          "unit": "accuracy_drop_fraction"
+        },
+        {
+          "rank": 14,
+          "feature": "ret_5d",
+          "description": "5-session close-to-close return",
+          "importance_mean": 0.0,
+          "importance_std": 0.0,
+          "unit": "accuracy_drop_fraction"
+        },
+        {
+          "rank": 15,
+          "feature": "ma20_ma50_spread",
+          "description": "20-session SMA / 50-session SMA - 1",
+          "importance_mean": 0.0,
+          "importance_std": 0.005019,
+          "unit": "accuracy_drop_fraction"
+        },
+        {
+          "rank": 16,
+          "feature": "macd_histogram",
+          "description": "MACD histogram (line - signal) divided by close",
+          "importance_mean": -0.001587,
+          "importance_std": 0.005939,
+          "unit": "accuracy_drop_fraction"
+        },
+        {
+          "rank": 17,
+          "feature": "macd_line",
+          "description": "MACD line (12,26) divided by close",
+          "importance_mean": -0.004762,
+          "importance_std": 0.010766,
+          "unit": "accuracy_drop_fraction"
+        },
+        {
+          "rank": 18,
+          "feature": "ret_60d",
+          "description": "60-session close-to-close return",
+          "importance_mean": -0.006349,
+          "importance_std": 0.009255,
+          "unit": "accuracy_drop_fraction"
+        }
+      ]
+    },
+    "gradient_boosting": {
+      "model": "gradient_boosting",
+      "method": "permutation_importance",
+      "scoring": "accuracy",
+      "n_repeats": 5,
+      "random_state": 42,
+      "test_rows": 126,
+      "test_accuracy": 0.587302,
+      "test_precision": 0.458333,
+      "feature_importances": [
+        {
+          "rank": 1,
+          "feature": "rs_60d",
+          "description": "60-session stock return minus 60-session benchmark return",
+          "importance_mean": 0.04127,
+          "importance_std": 0.020938,
+          "unit": "accuracy_drop_fraction"
+        },
+        {
+          "rank": 2,
+          "feature": "macd_signal",
+          "description": "MACD signal line (9) divided by close",
+          "importance_mean": 0.036508,
+          "importance_std": 0.013838,
+          "unit": "accuracy_drop_fraction"
+        },
+        {
+          "rank": 3,
+          "feature": "rs_20d",
+          "description": "20-session stock return minus 20-session benchmark return",
+          "importance_mean": 0.033333,
+          "importance_std": 0.010529,
+          "unit": "accuracy_drop_fraction"
+        },
+        {
+          "rank": 4,
+          "feature": "ret_60d",
+          "description": "60-session close-to-close return",
+          "importance_mean": 0.033333,
+          "importance_std": 0.03528,
+          "unit": "accuracy_drop_fraction"
+        },
+        {
+          "rank": 5,
+          "feature": "rs_5d",
+          "description": "5-session stock return minus 5-session benchmark return",
+          "importance_mean": 0.028571,
+          "importance_std": 0.010766,
+          "unit": "accuracy_drop_fraction"
+        },
+        {
+          "rank": 6,
+          "feature": "ret_5d",
+          "description": "5-session close-to-close return",
+          "importance_mean": 0.02381,
+          "importance_std": 0.005019,
+          "unit": "accuracy_drop_fraction"
+        },
+        {
+          "rank": 7,
+          "feature": "ma50_dist",
+          "description": "close / 50-session simple moving average - 1",
+          "importance_mean": 0.019048,
+          "importance_std": 0.011878,
+          "unit": "accuracy_drop_fraction"
+        },
+        {
+          "rank": 8,
+          "feature": "macd_line",
+          "description": "MACD line (12,26) divided by close",
+          "importance_mean": 0.01746,
+          "importance_std": 0.018374,
+          "unit": "accuracy_drop_fraction"
+        },
+        {
+          "rank": 9,
+          "feature": "ret_20d",
+          "description": "20-session close-to-close return",
+          "importance_mean": 0.014286,
+          "importance_std": 0.016948,
+          "unit": "accuracy_drop_fraction"
+        },
+        {
+          "rank": 10,
+          "feature": "volume_change",
+          "description": "volume / prior 20-session average volume - 1",
+          "importance_mean": 0.014286,
+          "importance_std": 0.016187,
+          "unit": "accuracy_drop_fraction"
+        },
+        {
+          "rank": 11,
+          "feature": "ret_10d",
+          "description": "10-session close-to-close return",
+          "importance_mean": 0.007937,
+          "importance_std": 0.005019,
+          "unit": "accuracy_drop_fraction"
+        },
+        {
+          "rank": 12,
+          "feature": "ma20_ma50_spread",
+          "description": "20-session SMA / 50-session SMA - 1",
+          "importance_mean": 0.006349,
+          "importance_std": 0.011664,
+          "unit": "accuracy_drop_fraction"
+        },
+        {
+          "rank": 13,
+          "feature": "ma20_dist",
+          "description": "close / 20-session simple moving average - 1",
+          "importance_mean": 0.003175,
+          "importance_std": 0.01472,
+          "unit": "accuracy_drop_fraction"
+        },
+        {
+          "rank": 14,
+          "feature": "rsi_14",
+          "description": "Wilder RSI(14) from trailing closes",
+          "importance_mean": 0.0,
+          "importance_std": 0.0,
+          "unit": "accuracy_drop_fraction"
+        },
+        {
+          "rank": 15,
+          "feature": "ret_1d",
+          "description": "1-session close-to-close return",
+          "importance_mean": -0.001587,
+          "importance_std": 0.015389,
+          "unit": "accuracy_drop_fraction"
+        },
+        {
+          "rank": 16,
+          "feature": "macd_histogram",
+          "description": "MACD histogram (line - signal) divided by close",
+          "importance_mean": -0.006349,
+          "importance_std": 0.010529,
+          "unit": "accuracy_drop_fraction"
+        },
+        {
+          "rank": 17,
+          "feature": "atr_pct",
+          "description": "Wilder ATR(14) as a percentage of close",
+          "importance_mean": -0.007937,
+          "importance_std": 0.023543,
+          "unit": "accuracy_drop_fraction"
+        },
+        {
+          "rank": 18,
+          "feature": "volatility_20d",
+          "description": "standard deviation of daily returns over the trailing 20 sessions",
+          "importance_mean": -0.015873,
+          "importance_std": 0.008694,
+          "unit": "accuracy_drop_fraction"
+        }
+      ]
+    }
+  },
+  "chosen_model_metrics": {
+    "test_accuracy": 0.587302,
+    "test_precision": 0.458333,
+    "test_rows": 126
+  },
+  "fold": {
+    "fold": 7,
+    "train_start_date": "2022-03-17",
+    "train_end_date": "2026-04-20",
+    "test_start_date": "2026-05-06",
+    "test_end_date": "2026-11-04",
+    "train_rows": 1008,
+    "test_rows": 126,
+    "gap_rows": 10,
+    "horizon_days": 10
+  },
+  "examples": [
+    {
+      "date": "2026-06-12",
+      "row_index": 1044,
+      "selection_reason": "highest-confidence long prediction",
+      "predicted_label": 1,
+      "actual_label": 0,
+      "predicted_probability": 0.843042,
+      "correct": false,
+      "forward_return_pct": 0.618716,
+      "benchmark_forward_return_pct": 1.368797,
+      "driving_features_basis": "Top 5 features by this model's global permutation importance, with this held-out row's values and training-set z-scores.",
+      "driving_features": [
+        {
+          "feature": "rs_60d",
+          "description": "60-session stock return minus 60-session benchmark return",
+          "value": -0.070567,
+          "training_mean": -0.004147,
+          "training_std": 0.074106,
+          "z_score": -0.896282,
+          "importance_mean": 0.04127,
+          "log_odds_contribution": null
+        },
+        {
+          "feature": "macd_signal",
+          "description": "MACD signal line (9) divided by close",
+          "value": -0.017457,
+          "training_mean": 0.001096,
+          "training_std": 0.013197,
+          "z_score": -1.405841,
+          "importance_mean": 0.036508,
+          "log_odds_contribution": null
+        },
+        {
+          "feature": "rs_20d",
+          "description": "20-session stock return minus 20-session benchmark return",
+          "value": -0.047706,
+          "training_mean": -0.001321,
+          "training_std": 0.042516,
+          "z_score": -1.091005,
+          "importance_mean": 0.033333,
+          "log_odds_contribution": null
+        },
+        {
+          "feature": "ret_60d",
+          "description": "60-session close-to-close return",
+          "value": -0.071254,
+          "training_mean": 0.018819,
+          "training_std": 0.099876,
+          "z_score": -0.901849,
+          "importance_mean": 0.033333,
+          "log_odds_contribution": null
+        },
+        {
+          "feature": "rs_5d",
+          "description": "5-session stock return minus 5-session benchmark return",
+          "value": -0.009415,
+          "training_mean": -0.000564,
+          "training_std": 0.022797,
+          "z_score": -0.388237,
+          "importance_mean": 0.028571,
+          "log_odds_contribution": null
+        }
+      ]
+    },
+    {
+      "date": "2026-08-06",
+      "row_index": 1082,
+      "selection_reason": "lowest-confidence short/cash prediction",
+      "predicted_label": 0,
+      "actual_label": 1,
+      "predicted_probability": 0.116209,
+      "correct": false,
+      "forward_return_pct": -0.89057,
+      "benchmark_forward_return_pct": -1.640487,
+      "driving_features_basis": "Top 5 features by this model's global permutation importance, with this held-out row's values and training-set z-scores.",
+      "driving_features": [
+        {
+          "feature": "rs_60d",
+          "description": "60-session stock return minus 60-session benchmark return",
+          "value": -0.082334,
+          "training_mean": -0.004147,
+          "training_std": 0.074106,
+          "z_score": -1.055069,
+          "importance_mean": 0.04127,
+          "log_odds_contribution": null
+        },
+        {
+          "feature": "macd_signal",
+          "description": "MACD signal line (9) divided by close",
+          "value": -0.003564,
+          "training_mean": 0.001096,
+          "training_std": 0.013197,
+          "z_score": -0.353103,
+          "importance_mean": 0.036508,
+          "log_odds_contribution": null
+        },
+        {
+          "feature": "rs_20d",
+          "description": "20-session stock return minus 20-session benchmark return",
+          "value": 0.007224,
+          "training_mean": -0.001321,
+          "training_std": 0.042516,
+          "z_score": 0.200996,
+          "importance_mean": 0.033333,
+          "log_odds_contribution": null
+        },
+        {
+          "feature": "ret_60d",
+          "description": "60-session close-to-close return",
+          "value": -0.028592,
+          "training_mean": 0.018819,
+          "training_std": 0.099876,
+          "z_score": -0.474702,
+          "importance_mean": 0.033333,
+          "log_odds_contribution": null
+        },
+        {
+          "feature": "rs_5d",
+          "description": "5-session stock return minus 5-session benchmark return",
+          "value": 0.011716,
+          "training_mean": -0.000564,
+          "training_std": 0.022797,
+          "z_score": 0.538665,
+          "importance_mean": 0.028571,
+          "log_odds_contribution": null
+        }
+      ]
+    },
+    {
+      "date": "2026-08-07",
+      "row_index": 1083,
+      "selection_reason": "highest-margin correct prediction",
+      "predicted_label": 0,
+      "actual_label": 0,
+      "predicted_probability": 0.153644,
+      "correct": true,
+      "forward_return_pct": -1.408454,
+      "benchmark_forward_return_pct": -1.296874,
+      "driving_features_basis": "Top 5 features by this model's global permutation importance, with this held-out row's values and training-set z-scores.",
+      "driving_features": [
+        {
+          "feature": "rs_60d",
+          "description": "60-session stock return minus 60-session benchmark return",
+          "value": -0.067125,
+          "training_mean": -0.004147,
+          "training_std": 0.074106,
+          "z_score": -0.849844,
+          "importance_mean": 0.04127,
+          "log_odds_contribution": null
+        },
+        {
+          "feature": "macd_signal",
+          "description": "MACD signal line (9) divided by close",
+          "value": -0.002589,
+          "training_mean": 0.001096,
+          "training_std": 0.013197,
+          "z_score": -0.279176,
+          "importance_mean": 0.036508,
+          "log_odds_contribution": null
+        },
+        {
+          "feature": "rs_20d",
+          "description": "20-session stock return minus 20-session benchmark return",
+          "value": 0.005619,
+          "training_mean": -0.001321,
+          "training_std": 0.042516,
+          "z_score": 0.163226,
+          "importance_mean": 0.033333,
+          "log_odds_contribution": null
+        },
+        {
+          "feature": "ret_60d",
+          "description": "60-session close-to-close return",
+          "value": -0.017663,
+          "training_mean": 0.018819,
+          "training_std": 0.099876,
+          "z_score": -0.365269,
+          "importance_mean": 0.033333,
+          "log_odds_contribution": null
+        },
+        {
+          "feature": "rs_5d",
+          "description": "5-session stock return minus 5-session benchmark return",
+          "value": 0.012974,
+          "training_mean": -0.000564,
+          "training_std": 0.022797,
+          "z_score": 0.593866,
+          "importance_mean": 0.028571,
+          "log_odds_contribution": null
+        }
+      ]
+    }
+  ],
+  "data": {
+    "stored_rows": 1236,
+    "benchmark_rows": 1235,
+    "feature_rows": 1165,
+    "first_date": "2022-03-17",
+    "last_date": "2026-12-07",
+    "positive_label_rate": 0.44206,
+    "label_definition": "1 when the stock's 10-session forward return strictly beats ^NSEI's 10-session forward return"
+  },
+  "settings": {
+    "min_train_days": 252,
+    "test_days": 126,
+    "gap_days": 10,
+    "effective_gap_days": 10,
+    "target_horizon_days": 10,
+    "models": [
+      "logistic_regression",
+      "random_forest",
+      "gradient_boosting"
+    ]
+  }
+}

@@ -544,3 +544,218 @@ export interface PaperSummary {
     index_costs: Record<string, number>;
   };
 }
+
+/* ---------- How it works: observability & education (additive) ---------- */
+export interface PipelineStageMemory {
+  tracemalloc_peak_mb?: number;
+  tracemalloc_increment_mb?: number;
+  tracemalloc_current_mb?: number;
+  process_max_rss_mb?: number;
+  process_max_rss_increment_mb?: number;
+}
+
+export interface PipelineStageOperation {
+  calls?: number;
+  wall_time_seconds?: number;
+  rows_in?: number;
+  rows_out?: number;
+  row_counts?: Record<string, number>;
+}
+
+export interface PipelineStageProfile {
+  status?: 'measured' | 'not_run' | string;
+  calls?: number;
+  wall_time_seconds?: number;
+  rows_in?: number;
+  rows_out?: number;
+  row_counts?: Record<string, number>;
+  memory?: PipelineStageMemory;
+  operations?: Record<string, PipelineStageOperation>;
+}
+
+export interface PipelineProfile {
+  available?: boolean;
+  demo?: boolean;
+  schema_version?: number;
+  generated_at?: string;
+  disclaimer?: string;
+  measurement?: Record<string, string>;
+  environment?: Record<string, string | number | null>;
+  stage_order?: string[];
+  total_wall_time_seconds?: number;
+  instrumented_stages_wall_time_seconds?: number;
+  stages?: Record<string, PipelineStageProfile>;
+  status?: string;
+  message?: string;
+}
+
+export interface FeatureInfo {
+  name: string;
+  description: string;
+}
+
+export interface FeatureImportance {
+  rank?: number;
+  feature: string;
+  description?: string;
+  importance_mean: number;
+  importance_std?: number;
+  unit?: string;
+}
+
+export interface ExplainabilityModel {
+  model: string;
+  method?: string;
+  scoring?: string;
+  n_repeats?: number;
+  random_state?: number;
+  test_rows?: number;
+  test_accuracy?: number | null;
+  test_precision?: number | null;
+  feature_importances: FeatureImportance[];
+}
+
+export interface ExplainabilityExampleFeature {
+  feature: string;
+  description?: string;
+  value: number | null;
+  training_mean?: number | null;
+  training_std?: number | null;
+  z_score?: number | null;
+  importance_mean?: number;
+  log_odds_contribution?: number | null;
+}
+
+export interface ExplainabilityExample {
+  date: string;
+  row_index?: number;
+  selection_reason?: string;
+  predicted_label: number;
+  actual_label: number;
+  predicted_probability?: number | null;
+  correct: boolean;
+  forward_return_pct?: number | null;
+  benchmark_forward_return_pct?: number | null;
+  driving_features_basis?: string;
+  driving_features: ExplainabilityExampleFeature[];
+}
+
+export interface MLExplainability {
+  available?: boolean;
+  demo?: boolean;
+  status?: string;
+  symbol?: string;
+  exchange?: string;
+  generated_at?: string;
+  disclaimer?: string;
+  methodology?: string;
+  importance_is_not_causation?: string;
+  target_horizon_days?: number;
+  selection_source?: string;
+  best_model?: string | null;
+  chosen_model?: string | null;
+  feature_list?: FeatureInfo[];
+  models?: Record<string, ExplainabilityModel>;
+  chosen_model_metrics?: {
+    test_accuracy?: number | null;
+    test_precision?: number | null;
+    test_rows?: number;
+  };
+  fold?: {
+    fold?: number;
+    train_start_date?: string;
+    train_end_date?: string;
+    test_start_date?: string;
+    test_end_date?: string;
+    train_rows?: number;
+    test_rows?: number;
+    gap_rows?: number;
+    horizon_days?: number;
+  };
+  examples?: ExplainabilityExample[];
+  data?: Record<string, unknown>;
+  settings?: Record<string, unknown>;
+  message?: string;
+}
+
+export interface LeakageDemoResult {
+  label?: string;
+  rule_followed?: string;
+  rule_broken?: string;
+  accuracy?: number | null;
+  precision?: number | null;
+  test_rows?: number;
+  train_rows?: number;
+  folds?: number;
+  model?: string;
+  leaked_feature?: string;
+  leaky_method?: string;
+  accuracy_inflation_vs_honest?: number | null;
+}
+
+export interface LeakageDemo {
+  available?: boolean;
+  demo?: boolean;
+  what_not_to_do?: boolean;
+  status?: string;
+  symbol?: string;
+  exchange?: string;
+  model?: string;
+  generated_at?: string;
+  warning?: string;
+  takeaway?: string;
+  data?: Record<string, unknown>;
+  results?: Record<string, LeakageDemoResult>;
+  inflation_summary?: {
+    honest_accuracy?: number | null;
+    random_shuffle_inflation?: number | null;
+    future_feature_inflation?: number | null;
+  };
+  message?: string;
+}
+
+export interface ScaleBenchmarkRow {
+  rows: number;
+  output_rows?: number;
+  repeats?: number;
+  timings_seconds: Record<string, number>;
+  raw_timings_seconds?: Record<string, number[]>;
+  rows_per_second?: Record<string, number | null>;
+  max_abs_diff_vs_numpy?: Record<string, number | null>;
+  allclose_vs_numpy?: Record<string, boolean>;
+  verified_equal?: boolean;
+}
+
+export interface ScaleBenchmark {
+  available?: boolean;
+  demo?: boolean;
+  status?: string;
+  generated_at?: string;
+  synthetic?: boolean;
+  warning?: string;
+  feature?: Record<string, unknown>;
+  methods?: Record<string, string>;
+  environment?: Record<string, string | number | null>;
+  sizes?: number[];
+  results?: ScaleBenchmarkRow[];
+  message?: string;
+}
+
+export interface LearningStage {
+  key: string;
+  title: string;
+  code_file: string;
+  what_happens: string;
+}
+
+export interface HowItWorksResponse {
+  available: boolean;
+  demo?: boolean;
+  generated_at?: string;
+  disclaimer: string;
+  pipeline_profile: PipelineProfile;
+  explainability: MLExplainability;
+  leakage_demo: LeakageDemo;
+  scale_benchmark: ScaleBenchmark;
+  learning_guide?: LearningStage[];
+}

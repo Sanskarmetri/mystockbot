@@ -1,0 +1,204 @@
+{
+  "schema_version": 1,
+  "available": true,
+  "status": "ok",
+  "generated_at": "2026-12-22T06:47:26.522921+00:00",
+  "synthetic": true,
+  "warning": "All rows are synthetic price series generated only for CPU timing. These timings measure implementation cost, not market behavior, model quality or investment results.",
+  "feature": {
+    "name": "sma20_dist",
+    "formula": "close[t] / mean(close[t-19 .. t]) - 1 for t >= 20 (window=20, first 20 rows warm-up)",
+    "window": 20,
+    "warmup_rows": 20,
+    "method_fairness": "Same synthetic closes per size; native input containers are built before timing; outputs verified equal with np.allclose."
+  },
+  "methods": {
+    "python_loop": "plain Python for-loop over a Python list of floats using a running 20-row sum and preallocated output list",
+    "pandas_vectorized": "pandas.Series.rolling(window=20).mean() on a prebuilt Series, then close / SMA - 1",
+    "numpy_vectorized": "NumPy float64 cumsum rolling-window sum, then close / SMA - 1"
+  },
+  "environment": {
+    "python": "3.14.7",
+    "platform": "macOS-27.3-arm64-arm-64bit-Mach-O",
+    "numpy": "2.5.4",
+    "pandas": "3.0.6",
+    "cpu_count": 10
+  },
+  "sizes": [
+    10000,
+    100000,
+    1000000,
+    5000000
+  ],
+  "results": [
+    {
+      "rows": 10000,
+      "output_rows": 9980,
+      "repeats": 5,
+      "timings_seconds": {
+        "python_loop": 0.000547,
+        "pandas_vectorized": 7.9e-05,
+        "numpy_vectorized": 2.8e-05
+      },
+      "raw_timings_seconds": {
+        "python_loop": [
+          0.000533,
+          0.000567,
+          0.000547,
+          0.000543,
+          0.000547
+        ],
+        "pandas_vectorized": [
+          0.000192,
+          9.2e-05,
+          7.9e-05,
+          7.2e-05,
+          7.1e-05
+        ],
+        "numpy_vectorized": [
+          3.3e-05,
+          2.9e-05,
+          2.8e-05,
+          2.8e-05,
+          2.8e-05
+        ]
+      },
+      "rows_per_second": {
+        "python_loop": 18292671.86,
+        "pandas_vectorized": 126916438.47,
+        "numpy_vectorized": 358217493.34
+      },
+      "max_abs_diff_vs_numpy": {
+        "python_loop": 0.0,
+        "pandas_vectorized": 0.0,
+        "numpy_vectorized": 0.0
+      },
+      "allclose_vs_numpy": {
+        "python_loop": true,
+        "pandas_vectorized": true,
+        "numpy_vectorized": true
+      },
+      "verified_equal": true
+    },
+    {
+      "rows": 100000,
+      "output_rows": 99980,
+      "repeats": 3,
+      "timings_seconds": {
+        "python_loop": 0.005935,
+        "pandas_vectorized": 0.000516,
+        "numpy_vectorized": 0.00029
+      },
+      "raw_timings_seconds": {
+        "python_loop": [
+          0.005935,
+          0.005994,
+          0.005756
+        ],
+        "pandas_vectorized": [
+          0.000576,
+          0.000516,
+          0.000471
+        ],
+        "numpy_vectorized": [
+          0.000301,
+          0.00029,
+          0.000269
+        ]
+      },
+      "rows_per_second": {
+        "python_loop": 16848725.55,
+        "pandas_vectorized": 193970614.46,
+        "numpy_vectorized": 345026275.5
+      },
+      "max_abs_diff_vs_numpy": {
+        "python_loop": 5e-12,
+        "pandas_vectorized": 5e-12,
+        "numpy_vectorized": 0.0
+      },
+      "allclose_vs_numpy": {
+        "python_loop": true,
+        "pandas_vectorized": true,
+        "numpy_vectorized": true
+      },
+      "verified_equal": true
+    },
+    {
+      "rows": 1000000,
+      "output_rows": 999980,
+      "repeats": 2,
+      "timings_seconds": {
+        "python_loop": 0.057919,
+        "pandas_vectorized": 0.004846,
+        "numpy_vectorized": 0.003135
+      },
+      "raw_timings_seconds": {
+        "python_loop": [
+          0.055779,
+          0.060058
+        ],
+        "pandas_vectorized": [
+          0.005085,
+          0.004607
+        ],
+        "numpy_vectorized": [
+          0.002609,
+          0.00366
+        ]
+      },
+      "rows_per_second": {
+        "python_loop": 17265603.4,
+        "pandas_vectorized": 206361079.88,
+        "numpy_vectorized": 319000481.51
+      },
+      "max_abs_diff_vs_numpy": {
+        "python_loop": 4.6e-11,
+        "pandas_vectorized": 4.6e-11,
+        "numpy_vectorized": 0.0
+      },
+      "allclose_vs_numpy": {
+        "python_loop": true,
+        "pandas_vectorized": true,
+        "numpy_vectorized": true
+      },
+      "verified_equal": true
+    },
+    {
+      "rows": 5000000,
+      "output_rows": 4999980,
+      "repeats": 1,
+      "timings_seconds": {
+        "python_loop": 0.289825,
+        "pandas_vectorized": 0.024162,
+        "numpy_vectorized": 0.01549
+      },
+      "raw_timings_seconds": {
+        "python_loop": [
+          0.289825
+        ],
+        "pandas_vectorized": [
+          0.024162
+        ],
+        "numpy_vectorized": [
+          0.01549
+        ]
+      },
+      "rows_per_second": {
+        "python_loop": 17251765.05,
+        "pandas_vectorized": 206932580.84,
+        "numpy_vectorized": 322781081.63
+      },
+      "max_abs_diff_vs_numpy": {
+        "python_loop": 1.82e-10,
+        "pandas_vectorized": 1.82e-10,
+        "numpy_vectorized": 0.0
+      },
+      "allclose_vs_numpy": {
+        "python_loop": true,
+        "pandas_vectorized": true,
+        "numpy_vectorized": true
+      },
+      "verified_equal": true
+    }
+  ]
+}

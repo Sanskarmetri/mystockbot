@@ -83,6 +83,12 @@ export const Icon = {
       <path d="M12 4v16M7.5 20h9M4 8h16" />
       <path d="M7 8l-3 6a3 3 0 0 0 6 0zM17 8l-3 6a3 3 0 0 0 6 0z" />
     </>)),
+  book: (p: SVGProps<SVGSVGElement>) =>
+    base(p, (<>
+      <path d="M4.5 5.5A2.5 2.5 0 0 1 7 3h12.5v16H7a2.5 2.5 0 0 0-2.5 2.5z" />
+      <path d="M4.5 5.5v16" />
+      <path d="M8.5 7.5h7M8.5 11h7" />
+    </>)),
 };
 
 export type IconName = keyof typeof Icon;

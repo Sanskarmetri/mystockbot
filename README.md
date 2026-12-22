@@ -788,11 +788,335 @@ not investment advice.
   from fetched data stored in the gitignored local DB; these are historical
   research results, not forecasts.
 
+## Observability, explainability & the "How it works" page
+
+Everything in this section is additive and analysis-only. Existing
+`/api/ml/report` payloads, report JSON contracts, SQLite schema, frozen
+artifacts, and strategy/paper code are unchanged. New artifacts live under
+`reports/`; the additive API route is `GET /api/ml/how-it-works` and the
+additive frontend route is `/how-it-works` (nav item **How it works**). The
+page visibly flags DEMO fixtures; missing artifacts are shown honestly as
+`available: false` with a regeneration hint, never as fabricated numbers, and
+no server filesystem paths are returned.
+
+### Pipeline profile (`reports/pipeline_profile.json`)
+
+`src/ml/profiling.py` instruments the pipeline with `perf_counter` wall-clock
+time, row counts and memory per non-overlapping stage, and
+`src/ml/pipeline.py` writes the profile. Stages:
+
+- `fetch` — provider fetch when `--fetch` runs (`provider_fetch`), and stored
+  SQLite bar loading (`stored_db_load`) when `--report` / research runs.
+- `feature_build` — trailing features plus forward relative-return labels
+  (`src/ml/features.py`).
+- `walk_forward` — chronological expanding split construction only
+  (`expanding_walk_forward_splits`).
+- `training` — fold model fits/predictions (`fit_predict` in `src/ml/models.py`).
+- `evaluation` — OOS classification metrics, cost-aware simulations, rule/
+  buy-and-hold/Nifty baselines, fold robustness and the family-wide
+  multiple-testing gate (`src/ml/validation.py` + `src/ml/hardening.py`).
+
+Memory is measured with process max RSS/increment for every stage plus
+`tracemalloc` current/peak/increment on lightweight stages. Heavy tree-model
+training folds are measured by process RSS only (Python tracing is paused there
+to avoid a large timing overhead). `tracemalloc` values of `0.0` for `training`
+in the artifact mean "not traced", not zero allocation. Timings and memory are
+machine/load dependent engineering diagnostics, not market results.
+
+Commands:
+
+```bash
+source .venv/bin/activate
+python -m src.ml.pipeline --fetch              # provider fetch (instruments fetch stage)
+python -m src.ml.pipeline --report             # writes ml_model_comparison.json + pipeline_profile.json; auto-freezes
+python -m src.ml.pipeline --report --no-freeze # avoid changing frozen artifacts
+python -m src.ml.explainability --symbol RELIANCE
+python -m src.ml.leakage_demo --symbol RELIANCE
+python -m src.ml.scale_benchmark
+```
+
+Actual local profile generated `2026-12-22T06:57:02Z` from the gitignored local
+SQLite DB (stored-bar loading only in this run; 52 stored-DB loads = benchmark +
+51 equity candidates; 50 evaluated, `TATAMOTORS` still insufficient/unavailable
+as documented above). Total wall time **60.034296 s**, instrumented stages
+**59.946610 s**:
+
+| Stage | Calls | Wall time | Rows in → out | Row counts | Process max RSS (MB) / RSS increment (MB) | tracemalloc peak (MB) |
+|---|---:|---:|---:|---|---:|---:|
+| `fetch` | 52 | 0.372388 s | 52 → 62,622 | `symbols=52`, `stored_bars=62,622` | 222.8281 / +1.5000 | 1.3024 |
+| `feature_build` | 50 | 1.982373 s | 61,387 → 57,837 | `symbols=50`, `feature_rows=57,837` | 222.8281 / +5.1719 | 1.7559 |
+| `walk_forward` | 50 | 0.001664 s | 57,837 → 44,737 | `symbols=50`, `folds=396`, `train_rows=273,420`, `test_rows=44,737` | 222.8281 / 0.0000 | 0.0033 |
+| `training` | 1,188 | 50.488718 s | 820,260 → 134,211 | `model_fits=1,188`; 396 fits/model (396 folds × 3 models); `train_rows=820,260`, `test_rows=134,211` | 222.8281 / +0.9062 | 0.0000 (not traced; RSS used) |
+| `evaluation` | 251 | 7.101467 s | 139,166 → 22,739 | `models_evaluated=150`, `baseline_evaluations=150`, `folds_evaluated=396`, `multiple_testing_tests=150`, `oos_rows=134,211`, `rebalance_periods=18,032`, `symbols_evaluated=50` | 222.9375 / +0.1094 | 0.2160 |
+
+Per-operation training split: `fold_fit:logistic_regression` 0.898919 s (396
+calls), `random_forest` 35.797232 s (396), `gradient_boosting` 13.792567 s
+(396). Profile environments/versions and the exact measurement notes are in
+`reports/pipeline_profile.json`; rerun commands above for this machine's current
+numbers rather than treating these as fixed.
+
+### Feature explainability (`reports/ml_explainability.json`)
+
+`src/ml/explainability.py` rebuilds one chosen symbol's leakage-free feature
+frame from stored bars only (`ml.explainability_symbol`, default `RELIANCE`),
+uses the most recent complete chronological walk-forward fold (falling back to
+the last fold if none is complete), trains each configured model on that fold's
+training rows only, and computes
+`sklearn.inspection.permutation_importance(scoring="accuracy", n_repeats=5,
+random_state=42)` on the held-out test rows. A model's importance is the mean
+accuracy drop achieved by shuffling one feature. The page shows the full feature
+list, importances for every model, and a few deterministic held-out examples
+with the feature values that drove the prediction; logistic examples also show
+standardized coefficient × value log-odds contributions. **Feature importance
+is not causation** — it is specific to this fitted model, fold and historical
+sample; correlated features can share/mask importance and changing a feature in
+the real world need not change future returns.
+
+Actual local run (`2026-12-22`, `RELIANCE`, NSE, chosen fold 7: train
+`2022-03-17` → `2026-04-20`, 1,008 rows; 10-row purge gap; held-out test
+`2026-05-06` → `2026-11-04`, 126 rows; 1,165 feature rows; positive-label rate
+0.44206). Chosen model is `gradient_boosting` from the existing report's
+`best_model` (`selection_source: report.best_model`) — not re-selected on the
+test fold. Sample test diagnostic (not proof of an edge):
+
+| Model | Held-out accuracy | Precision | Top feature importances (mean accuracy drop) |
+|---|---:|---:|---|
+| `logistic_regression` | 0.531746 | 0.310345 | `atr_pct` 0.063492, `rs_20d` 0.063492, `macd_signal` 0.060317 |
+| `random_forest` | 0.658730 | 0.619048 | `rs_20d` 0.034921, `atr_pct` 0.031746, `rs_60d` 0.031746 |
+| `gradient_boosting` | 0.587302 | 0.458333 | `rs_60d` 0.041270, `macd_signal` 0.036508, `rs_20d` 0.033333 |
+
+Example held-out predictions shown by the page (each lists its five driving
+features with value, training mean/std, z-score and, where available, log-odds
+contribution): `2026-06-12` predicted 1 / actual 0 (probability 0.843042;
+missed highest-confidence long), `2026-08-06` predicted 0 / actual 1
+(probability 0.116209; missed lowest-confidence cash), `2026-08-07` predicted 0
+/ actual 0 (probability 0.153644; correct). Forward/benchmark returns and
+feature values are read directly from the stored frame and saved in the JSON.
+
+### Leakage demonstration — WHAT NOT TO DO (`reports/leakage_demo.json`)
+
+`src/ml/leakage_demo.py` is an explicitly labeled teaching script, **never**
+used by the real gate or report. It compares an honest purged chronological
+walk-forward logistic regression with deliberately broken variants on the same
+stores: (1) random row shuffle across all rows (destroys chronology and lets
+overlapping/neighboring targets leak), and (2) adding
+`future_10d_excess_return = forward_return - benchmark_forward_return` as a
+feature (computed from future closes — effectively the answer key).
+
+> **DEMONSTRATION ONLY — WHAT NOT TO DO:** these deliberately leaky methods
+> break chronological validation or use future data. Their inflated accuracy is
+> an artifact, not a real result or an ML edge.
+
+Actual local run (`RELIANCE`, logistic regression, 1,165 feature rows, 8 folds):
+
+| Method | Accuracy | Precision | Test rows | Inflation vs honest |
+|---|---:|---:|---:|---:|
+| Honest purged chronological walk-forward | 0.496124 | 0.418685 | 903 | — |
+| Leaky: random row shuffle | 0.558219 | 0.526316 | 292 | +0.062095 |
+| Leaky: future-data feature | 0.975637 | 0.989848 | 903 | +0.479513 |
+
+The lesson: if accuracy looks too good, inspect the split and feature timing
+first. The honest result here is near chance and no symbol passes the corrected
+production gate; the leaky numbers are meaningless as performance.
+
+### Scale benchmark (`reports/scale_benchmark.json`)
+
+`src/ml/scale_benchmark.py` runs the same trailing feature calculation
+(`sma20_dist = close[t] / mean(close[t-19 .. t]) - 1`, window 20, first 20 rows
+warm-up) in a plain Python loop, vectorized pandas
+(`Series.rolling(20).mean()`) and NumPy (`cumsum` rolling window) over
+deterministic **synthetic** closes of 10k, 100k, 1M and 5M rows. Native input
+containers are built before timing; outputs are verified against the NumPy
+reference with `np.allclose`. No market data or model behavior is involved.
+Actual local run (`2026-12-22`; Python 3.14.7, NumPy 2.5.4, pandas 3.0.6,
+macOS arm64, 10 CPUs):
+
+| Input rows | Repeats | Python loop (s) | pandas vectorized (s) | NumPy vectorized (s) | `np.allclose` |
+|---:|---:|---:|---:|---:|---|
+| 10,000 | 5 | 0.000547 | 0.000079 | 0.000028 | all true |
+| 100,000 | 3 | 0.005935 | 0.000516 | 0.000290 | all true |
+| 1,000,000 | 2 | 0.057919 | 0.004846 | 0.003135 | all true |
+| 5,000,000 | 1 | 0.289825 | 0.024162 | 0.015490 | all true |
+
+All methods matched the reference (max absolute difference 0, 5e-12, 4.6e-11
+and 1.82e-10 respectively); timings vary by machine and are synthetic
+implementation-cost measurements only. The same warning is embedded in the
+JSON, CLI output and UI.
+
+## Learning guide: follow the pipeline stage by stage
+
+Run the research pipeline in order (research only — no orders/broker/live
+trading code; stored SQLite bars and fetched data stay gitignored):
+
+1. **Raw data & storage** — `src/ml/pipeline.py` (`fetch_ml_history`,
+   `run_ml_research`) uses the existing provider through
+   `src/marketdata/service.py` / `src/storage.py`; scheduled refresh lives in
+   `src/refresh.py`. `--fetch` requests ~5 years (`lookback_days=1825`) for the
+   watchlist, `ml.universe` and `^NSEI` benchmark using existing `market_bars`
+   and 2-session upsert, with spacing/retries/failure isolation. Today's index
+   constituents create survivorship bias (the warning always shows). `--report`
+   reads stored bars only.
+2. **Features & forward label** — `src/ml/features.py` (`build_feature_frame`):
+   trailing-only returns (`ret_1d/5d/10d/20d/60d`), Wilder RSI, normalized MACD
+   line/signal/histogram, ATR%, 20-day volatility, MA distances/spread, volume
+   change, and relative strength (`rs_5d/20d/60d`) vs Nifty. Each row uses bars
+   at or before its date; warm-up NaNs are dropped, never filled. The label is
+   the only forward-looking quantity: `1` iff the stock's next
+   `target_horizon_days` (default 10) return is strictly greater than Nifty's;
+   unknown tail rows are dropped.
+3. **Walk-forward splits & purge gap** — `src/ml/validation.py`
+   (`expanding_walk_forward_splits`): expanding chronological train windows from
+   row 0, contiguous next test blocks, gap `max(gap_days, target_horizon_days)`
+   (defaults 10) so a training label cannot overlap the test window. Rows are
+   never shuffled.
+4. **Model training** — `src/ml/models.py` (`build_model`, `fit_predict`):
+   logistic regression (StandardScaler + L2), random forest (150 trees, depth
+   5, min leaf 5) and gradient boosting (`HistGradientBoostingClassifier`, 120
+   iterations, depth 4). Each fold creates fresh models and fits only that
+   fold's training rows; fixed seeds do not randomize row order.
+5. **Cost-aware OOS evaluation** — `src/ml/validation.py`
+   (`evaluate_models_and_baselines`, `simulate_strategy`,
+   `classification_metrics`): classification metrics over all OOS predictions;
+   long-or-cash simulation on non-overlapping horizon-spaced rebalance dates with
+   round-trip `ml.transaction_cost_pct` (default 0.2% per active trade) applied
+   identically to models, the 6-rule engine, buy-and-hold and Nifty. Per-fold
+   robustness, effective non-overlapping sample size and window counts live in
+   `src/ml/hardening.py` (`summarize_walk_forward_windows`).
+6. **False-positive control** — `src/ml/hardening.py` (`binomial_upper_tail`,
+   `benjamini_hochberg`, `bonferroni`, `multiple_testing_control`,
+   `apply_multiple_testing_gate`) and `src/ml/pipeline.py`. Every evaluated
+   symbol × model combination gets a one-sided exact binomial accuracy p-value
+   on non-overlapping periods; a symbol can show an ML view only if its best
+   model beats all baselines after costs AND survives family-wide BH/Bonferroni
+   correction. Defaults: BH, alpha 0.05. Otherwise the exact message is
+   `No reliable ML edge found` and the API withholds model/baseline metrics.
+7. **Frozen forward test** — `src/ml/frozen.py` (`freeze_trained_models`,
+   `evaluate_frozen_forward`, artifact loading) + `src/paper/portfolio.py`.
+   `--report` saves the best models (`reports/ml_frozen_models.joblib` and
+   metadata JSON) with `frozen_on`; Paper vs Index evaluates only rows strictly
+   after that date and labels the result `frozen on <date>, N days of live
+   out-of-sample`. `--no-freeze` leaves existing frozen artifacts untouched.
+8. **Report, API & existing ML UI** — `src/ml/report.py`
+   (`load_ml_report`, `build_ml_api_payload`, `build_symbol_ml_view`),
+   `src/api/app.py` (`/api/ml/report`) and the existing AI Analysis ML view
+   (`frontend/src/pages/Analysis.tsx` and `frontend/src/lib/ml.test.tsx`). The
+   report JSON is `reports/ml_model_comparison.json`; existing sanitization and
+   fallback contracts remain unchanged.
+9. **Pipeline profiling** — `src/ml/profiling.py` (`PipelineProfiler`,
+   `stage_ctx`, `write_pipeline_profile`) integrated into `src/ml/pipeline.py`
+   and `src/ml/validation.py`; output `reports/pipeline_profile.json`, shown on
+   `/how-it-works`.
+10. **Explainability** — `src/ml/explainability.py` (`explain_symbol`,
+    `write_explainability`); output `reports/ml_explainability.json`; teaches
+    permutation importance and why importance is not causation.
+11. **Leakage demonstration** — `src/ml/leakage_demo.py` (`run_leakage_demo`,
+    `write_leakage_demo`); output `reports/leakage_demo.json`; explicitly
+    marked WHAT NOT TO DO.
+12. **Scale benchmark** — `src/ml/scale_benchmark.py`
+    (`benchmark_feature_calculation`, `write_scale_benchmark`); output
+    `reports/scale_benchmark.json`; synthetic timings with output verification.
+13. **How-it-works API/UI** — `src/ml/education.py`
+    (`build_how_it_works_payload`, `LEARNING_GUIDE`) + additive route in
+    `src/api/app.py` + `frontend/src/api/{types,client,source,demo}.ts` +
+    `frontend/src/pages/HowItWorks.tsx` + `frontend/src/App.tsx` +
+    `frontend/src/lib/nav.ts`. This page renders the profile, chosen-symbol
+    feature importances/examples, leakage warning, benchmark and this guide.
+14. **Tests** — `tests/test_ml_education.py`, `tests/test_ml_hardening.py`,
+    `tests/test_ml_pipeline.py`, `tests/test_api.py`, plus frontend
+    `src/lib/howItWorks.test.tsx`, `src/lib/nav.test.ts` and
+    `src/routes.test.tsx`.
+
+## Intraday readiness design (design only — no intraday data fetched)
+
+**Status: proposal only.** No intraday fetch path, schema, Parquet write,
+scheduler, UI or broker integration has been added; no 1m/5m data has been
+fetched or committed. All provider-specific numbers below must be checked
+against current provider documentation/terms before any implementation.
+
+### Storage design (1m/5m Parquet, partitioned by symbol/month)
+
+Proposed path layout (columnar Parquet, one dataset per frequency/exchange):
+
+```text
+data/intraday/parquet/frequency={1m|5m}/exchange={NSE|BSE}/symbol={SYMBOL}/year={YYYY}/month={MM}/part-*.parquet
+```
+
+- Partition by frequency, exchange, symbol and month (year/month nested under
+  symbol); query only the symbols/months needed for one walk-forward window.
+- Required columns: `timestamp_utc` (bar open or bar close with a named
+  convention), `session_date_ist`, `symbol`, `exchange`, `frequency`,
+  `open`, `high`, `low`, `close`, `volume`, `source`, `ingested_at`,
+  `is_final`/provisional flag if the provider emits forming bars.
+- Bars are UTC/IST-consistent, session-boundary aware (09:15–15:30 IST for NSE
+  equities; holidays/weekends absent), deduplicated by
+  `(exchange, symbol, frequency, timestamp_utc)` with atomic partition writes
+  and upsert/rewrite rules that never overwrite older final bars with partial
+  ones. The existing daily SQLite schema remains unchanged for the current app.
+- Resampling 1m → 5m must align to session open (not naive clock bins across
+  overnight gaps), drop incomplete final buckets unless explicitly marked, and
+  warm up indicators with prior sessions within the same session/day logic.
+- Plan for corporate actions/splits and retention (raw 1m is much larger than
+  daily/5m); record adjustment policy/tests before trusting continuity.
+
+### Provider limits — all values `"verify"`
+
+No provider limit is asserted here; these fields are deliberately marked
+`"verify"` and must be measured/confirmed before coding any ingestion:
+
+| Question / provider | Value | Status |
+|---|---|---|
+| Existing provider: max 1m lookback depth | `"verify"` | `"verify"` |
+| Existing provider: max 5m lookback depth | `"verify"` | `"verify"` |
+| Existing provider: rate limits / request cap / throttling | `"verify"` | `"verify"` |
+| Existing provider: pre/post-market, auction, partial-bar behavior | `"verify"` | `"verify"` |
+| Existing provider: split/dividend adjustment and timestamp convention | `"verify"` | `"verify"` |
+| Alternative provider: coverage, auth, terms, redistribution | `"verify"` | `"verify"` |
+| NSE/BSE official feeds: licensing, latency, entitlement, costs | `"verify"` | `"verify"` |
+
+Before implementation: verify limits empirically on a tiny sample outside this
+repo's pipeline, record terms-of-service compliance, estimate API/storage costs,
+and decide whether the research universe must shrink to a liquid subset.
+
+### Cost and evaluation changes for intraday
+
+- Daily `0.2%` round-trip default is **not** assumed appropriate for intraday;
+  model explicit spread/slippage, brokerage/statutory charges (STT, exchange
+  fees, SEBI, stamp duty, GST — current rates `"verify"`), and both entry/exit
+  sides. Expect far higher turnover and cost drag per unit edge; report cost
+  sensitivity and net return after costs on every trade/period, with no fills
+  assumed at the signal bar close unless latency is documented.
+- Signals/features at bar close must execute no earlier than the next bar open
+  (or apply a documented execution delay); avoid using the current forming bar's
+  final high/low/close. Include overnight/session gap risk and liquidity/tick
+  constraints; test sparse/illiquid minutes and no data gap filling.
+- Track intraday turnover, holding time, trade counts, capacity/lot sizing and
+  slippage distribution alongside accuracy/return; accuracy on overlapping
+  intraday horizons is not independent evidence.
+
+### Walk-forward and validation changes for intraday
+
+- Split by chronological **sessions/bars**, never by shuffled rows. Purge gap
+  must be at least the label horizon in bars/minutes plus execution delay
+  (e.g. a 30-minute label needs at least 30 minutes of purge; overnight gaps
+  need explicit treatment), and expanding folds must warm up indicators from
+  prior sessions without leaking test-session bars.
+- Evaluation must use non-overlapping horizon-spaced periods within sessions
+  and across session closes, and avoid treating overlapping intraday labels as
+  independent trials. Handle session boundaries, holidays (2026 NSE dates are
+  configured; optional 2027 dates are not invented), early closes and timezone
+  conversions explicitly. The multiple-testing family grows by
+  symbols × models × frequencies × horizons × sessions; pre-register tests or
+  apply BH/Bonferroni across the whole family. Freeze models with an explicit
+  cutoff timestamp and evaluate only strictly later final bars.
+- Intraday readiness remains a design document until provider limits are
+  verified and a separate, reviewed data/validation project is approved; no
+  intraday fetch has been executed here.
+
 ## Tests
 
 ```bash
 source .venv/bin/activate
-pytest -q          # 207 tests currently pass
+pytest -q          # 218 tests currently pass
 python -m py_compile app.py src/*.py src/marketdata/*.py src/analysis/*.py src/strategy/*.py src/api/*.py src/paper/*.py src/ml/*.py tests/*.py
 ```
 
@@ -806,6 +1130,18 @@ unavailable/awaiting status, and TATAMOTORS verified-successor diagnostics
 without substitution. Existing `tests/test_ml_pipeline.py` (16 tests) remains
 intact.
 
+New observability/education tests (`tests/test_ml_education.py`, 11 tests,
+offline deterministic fixtures): pipeline profiler fetch-stage instrumentation
+and all five research stages + CLI profile writing without changing report
+contract, chosen-symbol explainability features/importances/examples/causation
+note and honest insufficient-data fallback, leaky random-shuffle/future-feature
+demo warning + accuracy inflation, scale benchmark method agreement/timings/CLI,
+additive `/api/ml/how-it-works` loading/missing-artifact/path-sanitization while
+keeping `/api/ml/report` fallback contract, and config/env path validation.
+Frontend vitest `src/lib/howItWorks.test.tsx` (3 tests) covers demo flag/section
+coverage, server-rendered profile/explainability/leakage warning/benchmark/guide,
+and honest missing-artifact fallbacks; nav/routes tests include `/how-it-works`.
+
 Backend API tests (`tests/test_api.py`, TestClient, isolated tmp config+DB):
 health/watchlist CRUD/market status/bars/analysis/series/evaluate/record-dedupe/
 history/config-strategy display + validated updates + HTTP error codes.
@@ -814,7 +1150,7 @@ Frontend (`frontend/`):
 
 ```bash
 npm install
-npm test        # vitest: 44 tests pass (8 files) — includes 6 ML + 9 paper tests
+npm test        # vitest: 48 tests pass (9 files) — includes 6 ML + 9 paper + 3 How-it-works tests
 npm run build   # tsc + production bundle
 ```
 

@@ -1,0 +1,266 @@
+{
+  "schema_version": 1,
+  "generated_at": "2026-12-22T06:57:02.025740+00:00",
+  "generated_at_utc": "2026-12-22T06:58:02.074826+00:00",
+  "profile_path": "reports/pipeline_profile.json",
+  "disclaimer": "Engineering observability only: wall-clock timings and memory vary by machine, load and allocator; these are pipeline diagnostics, not market results or investment advice.",
+  "measurement": {
+    "wall_clock": "time.perf_counter around instrumented stage calls; stages are kept non-overlapping (walk-forward = split construction, training = fold model fits, evaluation = metrics/baselines/gate).",
+    "row_counts": "Aggregated across calls in the stage: rows_in/rows_out plus semantic row_counts keys (symbols, bars, folds, fits, periods, tests).",
+    "memory": "process max RSS and RSS increment from resource.getrusage (bytes on macOS, KiB on Linux) for every stage; plus tracemalloc Python allocation current/peak/increment on lightweight stages. Heavy tree-model training folds are measured by process RSS only (Python tracing is paused there to avoid large timing overhead). Values are MB."
+  },
+  "environment": {
+    "python": "3.14.7",
+    "platform": "macOS-27.3-arm64-arm-64bit-Mach-O",
+    "numpy": "2.5.4",
+    "pandas": "3.0.6",
+    "sklearn": "1.10.0",
+    "cpu_count": 10
+  },
+  "stage_order": [
+    "fetch",
+    "feature_build",
+    "walk_forward",
+    "training",
+    "evaluation"
+  ],
+  "total_wall_time_seconds": 60.034296,
+  "instrumented_stages_wall_time_seconds": 59.94661,
+  "stages": {
+    "fetch": {
+      "status": "measured",
+      "calls": 52,
+      "wall_time_seconds": 0.372388,
+      "rows_in": 52,
+      "rows_out": 62622,
+      "row_counts": {
+        "stored_bars": 62622,
+        "symbols": 52
+      },
+      "memory": {
+        "tracemalloc_peak_mb": 1.3024,
+        "tracemalloc_increment_mb": 1.3024,
+        "tracemalloc_current_mb": 1.2358,
+        "process_max_rss_mb": 222.8281,
+        "process_max_rss_increment_mb": 1.5
+      },
+      "operations": {
+        "stored_db_load": {
+          "calls": 52,
+          "wall_time_seconds": 0.372388,
+          "rows_in": 52,
+          "rows_out": 62622,
+          "row_counts": {
+            "stored_bars": 62622,
+            "symbols": 52
+          }
+        }
+      }
+    },
+    "feature_build": {
+      "status": "measured",
+      "calls": 50,
+      "wall_time_seconds": 1.982373,
+      "rows_in": 61387,
+      "rows_out": 57837,
+      "row_counts": {
+        "feature_rows": 57837,
+        "symbols": 50
+      },
+      "memory": {
+        "tracemalloc_peak_mb": 1.7559,
+        "tracemalloc_increment_mb": 1.7559,
+        "tracemalloc_current_mb": 0.5607,
+        "process_max_rss_mb": 222.8281,
+        "process_max_rss_increment_mb": 5.1719
+      },
+      "operations": {
+        "feature_build": {
+          "calls": 50,
+          "wall_time_seconds": 1.982373,
+          "rows_in": 61387,
+          "rows_out": 57837,
+          "row_counts": {
+            "feature_rows": 57837,
+            "symbols": 50
+          }
+        }
+      }
+    },
+    "walk_forward": {
+      "status": "measured",
+      "calls": 50,
+      "wall_time_seconds": 0.001664,
+      "rows_in": 57837,
+      "rows_out": 44737,
+      "row_counts": {
+        "folds": 396,
+        "symbols": 50,
+        "test_rows": 44737,
+        "train_rows": 273420
+      },
+      "memory": {
+        "tracemalloc_peak_mb": 0.0033,
+        "tracemalloc_increment_mb": 0.0033,
+        "tracemalloc_current_mb": 0.0029,
+        "process_max_rss_mb": 222.8281,
+        "process_max_rss_increment_mb": 0.0
+      },
+      "operations": {
+        "walk_forward": {
+          "calls": 50,
+          "wall_time_seconds": 0.001664,
+          "rows_in": 57837,
+          "rows_out": 44737,
+          "row_counts": {
+            "folds": 396,
+            "symbols": 50,
+            "test_rows": 44737,
+            "train_rows": 273420
+          }
+        }
+      }
+    },
+    "training": {
+      "status": "measured",
+      "calls": 1188,
+      "wall_time_seconds": 50.488718,
+      "rows_in": 820260,
+      "rows_out": 134211,
+      "row_counts": {
+        "model_fits": 1188,
+        "test_rows": 134211,
+        "train_rows": 820260
+      },
+      "memory": {
+        "tracemalloc_peak_mb": 0.0,
+        "tracemalloc_increment_mb": 0.0,
+        "tracemalloc_current_mb": 0.0,
+        "process_max_rss_mb": 222.8281,
+        "process_max_rss_increment_mb": 0.9062
+      },
+      "operations": {
+        "fold_fit:logistic_regression": {
+          "calls": 396,
+          "wall_time_seconds": 0.898919,
+          "rows_in": 273420,
+          "rows_out": 44737,
+          "row_counts": {
+            "model_fits": 396,
+            "test_rows": 44737,
+            "train_rows": 273420
+          }
+        },
+        "fold_fit:random_forest": {
+          "calls": 396,
+          "wall_time_seconds": 35.797232,
+          "rows_in": 273420,
+          "rows_out": 44737,
+          "row_counts": {
+            "model_fits": 396,
+            "test_rows": 44737,
+            "train_rows": 273420
+          }
+        },
+        "fold_fit:gradient_boosting": {
+          "calls": 396,
+          "wall_time_seconds": 13.792567,
+          "rows_in": 273420,
+          "rows_out": 44737,
+          "row_counts": {
+            "model_fits": 396,
+            "test_rows": 44737,
+            "train_rows": 273420
+          }
+        }
+      }
+    },
+    "evaluation": {
+      "status": "measured",
+      "calls": 251,
+      "wall_time_seconds": 7.101467,
+      "rows_in": 139166,
+      "rows_out": 22739,
+      "row_counts": {
+        "baseline_evaluations": 150,
+        "folds_evaluated": 396,
+        "models_evaluated": 150,
+        "multiple_testing_tests": 150,
+        "oos_rows": 134211,
+        "rebalance_periods": 18032,
+        "symbols_evaluated": 50
+      },
+      "memory": {
+        "tracemalloc_peak_mb": 0.216,
+        "tracemalloc_increment_mb": 0.216,
+        "tracemalloc_current_mb": 0.2159,
+        "process_max_rss_mb": 222.9375,
+        "process_max_rss_increment_mb": 0.1094
+      },
+      "operations": {
+        "model_metrics:logistic_regression": {
+          "calls": 50,
+          "wall_time_seconds": 0.083736,
+          "rows_in": 44737,
+          "rows_out": 4508,
+          "row_counts": {
+            "models_evaluated": 50,
+            "oos_rows": 44737,
+            "rebalance_periods": 4508
+          }
+        },
+        "model_metrics:random_forest": {
+          "calls": 50,
+          "wall_time_seconds": 0.080681,
+          "rows_in": 44737,
+          "rows_out": 4508,
+          "row_counts": {
+            "models_evaluated": 50,
+            "oos_rows": 44737,
+            "rebalance_periods": 4508
+          }
+        },
+        "model_metrics:gradient_boosting": {
+          "calls": 50,
+          "wall_time_seconds": 0.100808,
+          "rows_in": 44737,
+          "rows_out": 4508,
+          "row_counts": {
+            "models_evaluated": 50,
+            "oos_rows": 44737,
+            "rebalance_periods": 4508
+          }
+        },
+        "baselines": {
+          "calls": 50,
+          "wall_time_seconds": 3.508069,
+          "rows_in": 4508,
+          "rows_out": 4508,
+          "row_counts": {
+            "baseline_evaluations": 150,
+            "rebalance_periods": 4508
+          }
+        },
+        "fold_robustness": {
+          "calls": 50,
+          "wall_time_seconds": 3.32657,
+          "rows_in": 396,
+          "rows_out": 4657,
+          "row_counts": {
+            "folds_evaluated": 396
+          }
+        },
+        "multiple_testing_and_summary": {
+          "calls": 1,
+          "wall_time_seconds": 0.001604,
+          "rows_in": 51,
+          "rows_out": 50,
+          "row_counts": {
+            "multiple_testing_tests": 150,
+            "symbols_evaluated": 50
+          }
+        }
+      }
+    }
+  }
+}

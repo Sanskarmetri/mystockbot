@@ -15,6 +15,7 @@ export const ROUTES: RouteDef[] = [
   { path: '/paper', label: 'Paper vs Index', icon: 'scale', blurb: 'Virtual SIP tracker' },
   { path: '/strategy', label: 'Strategy', icon: 'sliders', blurb: 'Rules & limits' },
   { path: '/history', label: 'Signal History', icon: 'clock', blurb: 'Past evaluations' },
+  { path: '/how-it-works', label: 'How it works', icon: 'book', blurb: 'Pipeline guide' },
   { path: '/settings', label: 'Settings', icon: 'gear', blurb: 'Configuration' },
 ];
 
