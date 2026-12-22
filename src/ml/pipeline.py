@@ -36,8 +36,18 @@ from src import storage
 from src.config import get_watchlist, load_config
 from src.marketdata import fetch_and_store, get_provider
 from src.marketdata.base import MarketDataProvider
-from src.ml.constants import ML_DISCLAIMER, NO_ML_EDGE_MESSAGE
+from src.ml.constants import (
+    ML_DISCLAIMER,
+    NO_ML_EDGE_MESSAGE,
+    SURVIVORSHIP_BIAS_WARNING,
+)
+from src.ml.failure_diagnostics import failure_diagnostic
 from src.ml.features import build_feature_frame
+from src.ml.hardening import (
+    apply_multiple_testing_gate,
+    normalize_correction_method,
+    summarize_walk_forward_windows,
+)
 from src.ml.models import MODEL_NAMES
 from src.ml.report import DEFAULT_REPORT_RELATIVE_PATH, resolve_report_path
 from src.ml.validation import (
@@ -74,6 +84,10 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "gap_days": 10,
     "transaction_cost_pct": 0.2,
     "report_path": DEFAULT_REPORT_RELATIVE_PATH,
+    "multiple_testing_correction": "benjamini_hochberg",
+    "multiple_testing_alpha": 0.05,
+    "frozen_model_path": "reports/ml_frozen_models.joblib",
+    "frozen_metadata_path": "reports/ml_frozen_models.json",
 }
 
 
@@ -224,6 +238,39 @@ def get_ml_settings(cfg: dict[str, Any]) -> dict[str, Any]:
     if not report_path:
         raise ValueError("ml.report_path must be non-empty")
 
+    mt_raw = ml_cfg.get("multiple_testing") or {}
+    if not isinstance(mt_raw, dict):
+        raise ValueError("ml.multiple_testing must be a mapping")
+    try:
+        mt_correction = normalize_correction_method(
+            mt_raw.get("correction", DEFAULT_SETTINGS["multiple_testing_correction"])
+        )
+    except ValueError as e:
+        raise ValueError(f"invalid ml.multiple_testing: {e}") from e
+    mt_alpha = _float_setting(
+        mt_raw.get("alpha", DEFAULT_SETTINGS["multiple_testing_alpha"]),
+        "multiple_testing.alpha",
+        0.05,
+        minimum=0.0,
+    )
+    if not (0.0 < mt_alpha <= 1.0):
+        raise ValueError("ml.multiple_testing.alpha must be in (0, 1]")
+
+    frozen_path_raw = ml_cfg.get("frozen_model_path")
+    if frozen_path_raw is None:
+        frozen_model_path = str(Path(report_path).with_name("ml_frozen_models.joblib"))
+    else:
+        frozen_model_path = str(frozen_path_raw).strip()
+        if not frozen_model_path:
+            raise ValueError("ml.frozen_model_path must be non-empty")
+    frozen_meta_raw = ml_cfg.get("frozen_metadata_path")
+    if frozen_meta_raw is None:
+        frozen_metadata_path = str(Path(frozen_model_path).with_suffix(".json"))
+    else:
+        frozen_metadata_path = str(frozen_meta_raw).strip()
+        if not frozen_metadata_path:
+            raise ValueError("ml.frozen_metadata_path must be non-empty")
+
     return {
         "lookback_days": lookback_days,
         "benchmark_symbol": bench_symbol,
@@ -240,6 +287,9 @@ def get_ml_settings(cfg: dict[str, Any]) -> dict[str, Any]:
         "max_attempts": max_attempts,
         "backoff_seconds": backoff,
         "report_path": report_path,
+        "multiple_testing": {"correction": mt_correction, "alpha": mt_alpha},
+        "frozen_model_path": frozen_model_path,
+        "frozen_metadata_path": frozen_metadata_path,
     }
 
 
@@ -309,6 +359,7 @@ def fetch_ml_history(
         },
         "results": [],
         "failed_symbols": [],
+        "failure_diagnostics": {},
         "warnings": [],
     }
     if not symbols:
@@ -378,6 +429,11 @@ def fetch_ml_history(
     failed = [r for r in report["results"] if r["status"] != "ok"]
     ok = [r for r in report["results"] if r["status"] == "ok"]
     report["failed_symbols"] = [r["symbol"] for r in failed]
+    for r in failed:
+        diag = failure_diagnostic(r["symbol"], r.get("exchange", "NSE"))
+        if diag:
+            r["failure_diagnostics"] = diag
+            report["failure_diagnostics"][r["symbol"]] = diag
     if failed and ok:
         report["status"] = "partial_failure"
     elif failed:
@@ -420,6 +476,7 @@ def _json_safe(value: Any) -> Any:
 
 def _public_settings(settings: dict[str, Any]) -> dict[str, Any]:
     h = settings["target_horizon_days"]
+    mt = dict(settings["multiple_testing"])
     return {
         "lookback_days": settings["lookback_days"],
         "benchmark_symbol": settings["benchmark_symbol"],
@@ -432,6 +489,10 @@ def _public_settings(settings: dict[str, Any]) -> dict[str, Any]:
         "transaction_cost_pct": settings["transaction_cost_pct"],
         "models": list(settings["models"]),
         "universe": list(settings["universe"]),
+        "multiple_testing": mt,
+        "frozen_model_path": settings["frozen_model_path"],
+        "frozen_metadata_path": settings["frozen_metadata_path"],
+        "survivorship_bias_warning": SURVIVORSHIP_BIAS_WARNING,
         "walk_forward": (
             "expanding chronological windows; no random shuffle; train/test gap "
             f">= max(gap_days, horizon) = {settings['effective_gap_days']} bars"
@@ -447,7 +508,13 @@ def _public_settings(settings: dict[str, Any]) -> dict[str, Any]:
         "strategy_note": (
             "ML and 6-rule strategies are long-or-cash on non-overlapping horizon-"
             "spaced rebalance dates; classifications (accuracy/precision) use all "
-            "walk-forward OOS test predictions."
+            "walk-forward OOS test predictions; significance uses only the "
+            "non-overlapping horizon-spaced OOS rows."
+        ),
+        "multiple_testing_note": (
+            "Before a symbol may pass the show-view gate, every evaluated symbol x "
+            "model directional-accuracy p-value is corrected across the whole "
+            "family using the configured correction and alpha."
         ),
     }
 
@@ -465,6 +532,7 @@ def _insufficient_entry(
         "exchange": exchange,
         "status": "insufficient_data",
         "show_ml_view": False,
+        "raw_show_ml_view": False,
         "best_model": None,
         "message": NO_ML_EDGE_MESSAGE,
         "detail": reason,
@@ -478,12 +546,23 @@ def _insufficient_entry(
     }
 
 
+def _not_frozen_metadata() -> dict[str, Any]:
+    return {
+        "status": "not_frozen",
+        "frozen_on": None,
+        "frozen_at": None,
+        "message": "No frozen model metadata attached to this report run.",
+    }
+
+
 def run_ml_research(
     cfg: dict[str, Any],
     db_path: str | Path | None = None,
     *,
     now: Any = None,
     include_curves: bool = False,
+    freeze_models: bool = False,
+    frozen_on: Any = None,
 ) -> dict[str, Any]:
     """Evaluate all stored watchlist + universe symbols vs baselines (OOS).
 
@@ -491,7 +570,8 @@ def run_ml_research(
     feature frame, walk-forward splits, three models, 6-rule engine baseline and
     passive baselines are computed from historical rows. A symbol earns
     ``show_ml_view: true`` only when the best model's net OOS strategy return
-    strictly beats all three baselines.
+    strictly beats all three baselines AND survives the family-wide
+    multiple-testing correction over every tested symbol x model combination.
     """
     settings = get_ml_settings(cfg)
     db = _resolve_db(cfg, db_path)
@@ -523,6 +603,8 @@ def run_ml_research(
     report: dict[str, Any] = {
         "generated_at": generated_at,
         "disclaimer": ML_DISCLAIMER,
+        "survivorship_bias_warning": SURVIVORSHIP_BIAS_WARNING,
+        "warnings": [SURVIVORSHIP_BIAS_WARNING],
         "settings": _public_settings(settings),
         "benchmark": {
             "symbol": bench_symbol,
@@ -531,6 +613,9 @@ def run_ml_research(
             "first_date": str(bench_rows[0]["timestamp"])[:10] if bench_rows else None,
             "last_date": str(bench_rows[-1]["timestamp"])[:10] if bench_rows else None,
         },
+        "fetch_failure_diagnostics": {},
+        "multiple_testing": None,
+        "frozen_forward_test": _not_frozen_metadata(),
         "symbols": {},
     }
 
@@ -610,24 +695,21 @@ def run_ml_research(
         best_name, best_metrics = select_best_model(
             evaluated["models"], model_order=settings["models"]
         )
-        beats = beats_all_baselines(best_metrics, evaluated["baselines"])
+        window_robustness = summarize_walk_forward_windows(
+            evaluated["fold_results"],
+            best_name,
+            effective_sample_size=evaluated["effective_sample_size"],
+            horizon_days=settings["target_horizon_days"],
+        )
         entry = {
             "symbol": sym,
             "exchange": exch,
             "status": "evaluated",
-            "show_ml_view": bool(beats),
+            "show_ml_view": False,
+            "raw_show_ml_view": False,
             "best_model": best_name,
-            "message": (
-                "Best model beat all OOS baselines in this research run."
-                if beats else NO_ML_EDGE_MESSAGE
-            ),
-            "detail": (
-                f"{best_name} net OOS return after costs ({best_metrics['return_pct']:.3f}%) "
-                "strictly exceeded the 6-rule engine, buy-and-hold and Nifty baselines."
-                if beats else
-                "Best model did not strictly beat every OOS baseline after costs; "
-                "no ML view is shown for this symbol."
-            ),
+            "message": NO_ML_EDGE_MESSAGE,
+            "detail": "",
             "data": {
                 "stored_rows": len(rows),
                 "aligned_feature_rows": len(frame),
@@ -644,6 +726,7 @@ def run_ml_research(
                 "horizon_days": settings["target_horizon_days"],
                 "windows": walk_forward_windows(frame, splits),
             },
+            "window_robustness": window_robustness,
             "models": evaluated["models"],
             "baselines": evaluated["baselines"],
             "best_model_metrics": best_metrics,
@@ -658,8 +741,66 @@ def run_ml_research(
         report["symbols"][sym] = entry
 
     symbols = report["symbols"]
+    # Family-wide correction across every tested symbol x model combination,
+    # applied BEFORE a symbol may pass the show-view gate.
+    mt_cfg = settings["multiple_testing"]
+    control = apply_multiple_testing_gate(
+        symbols,
+        model_order=settings["models"],
+        method=mt_cfg["correction"],
+        alpha=mt_cfg["alpha"],
+    )
+    report["multiple_testing"] = control
+    for sym, entry in symbols.items():
+        if entry.get("status") != "evaluated":
+            diag = failure_diagnostic(sym, entry.get("exchange", "NSE"))
+            if diag:
+                entry["failure_diagnostics"] = diag
+                report["fetch_failure_diagnostics"][sym] = diag
+            continue
+        mt = entry.get("multiple_testing") or {}
+        raw_pass = bool(mt.get("raw_gate_pass"))
+        corrected_pass = bool(mt.get("corrected_gate_pass"))
+        entry["show_ml_view"] = corrected_pass
+        entry["raw_show_ml_view"] = raw_pass
+        best_name = entry.get("best_model")
+        best_metrics = entry.get("best_model_metrics") or {}
+        if corrected_pass:
+            entry["message"] = (
+                "Best model beat all OOS baselines and multiple-testing correction "
+                "in this research run."
+            )
+            entry["detail"] = (
+                f"{best_name} net OOS return after costs "
+                f"({float(best_metrics.get('return_pct', 0.0)):.3f}%) strictly exceeded "
+                "the 6-rule engine, buy-and-hold and Nifty baselines; directional "
+                f"accuracy p-value survived {mt.get('method')} correction "
+                f"(raw p={mt.get('best_model_p_value_raw'):.6g}, adjusted "
+                f"p={mt.get('best_model_p_value_adjusted'):.6g}, alpha={mt.get('alpha')}, "
+                f"{mt.get('family_size')} symbol x model tests)."
+            )
+        elif raw_pass:
+            entry["message"] = NO_ML_EDGE_MESSAGE
+            entry["detail"] = (
+                "Best model's net OOS return beat the 6-rule engine, buy-and-hold and "
+                "Nifty after costs, but it did not survive the "
+                f"{mt.get('method')} multiple-testing correction across "
+                f"{mt.get('family_size')} symbol x model combinations "
+                f"(raw p={mt.get('best_model_p_value_raw'):.6g}, adjusted "
+                f"p={mt.get('best_model_p_value_adjusted'):.6g} > alpha="
+                f"{mt.get('alpha')}); no ML view is shown."
+            )
+        else:
+            entry["message"] = NO_ML_EDGE_MESSAGE
+            entry["detail"] = (
+                "Best model did not strictly beat every OOS baseline after costs; "
+                "no ML view is shown for this symbol."
+            )
+
     evaluated_syms = [s for s, e in symbols.items() if e.get("status") == "evaluated"]
     with_edge = [s for s in evaluated_syms if symbols[s].get("show_ml_view")]
+    raw_with_edge = [s for s in evaluated_syms if symbols[s].get("raw_show_ml_view")]
+    withheld = [s for s in raw_with_edge if s not in with_edge]
     without_edge = [s for s in evaluated_syms if not symbols[s].get("show_ml_view")]
     insufficient = [s for s, e in symbols.items() if e.get("status") != "evaluated"]
     model_counts: dict[str, int] = {}
@@ -671,16 +812,37 @@ def run_ml_research(
         "symbols_total": len(candidates),
         "evaluated_symbols": len(evaluated_syms),
         "symbols_with_ml_edge": with_edge,
+        "symbols_with_ml_edge_raw": raw_with_edge,
+        "symbols_withheld_after_correction": withheld,
         "symbols_without_ml_edge": without_edge,
         "insufficient_or_error_symbols": insufficient,
         "best_model_counts": model_counts,
+        "combinations_tested": control["combinations_tested"],
+        "multiple_testing": {
+            "method": control["method"],
+            "alpha": control["alpha"],
+            "combinations_tested": control["combinations_tested"],
+            "raw_passing_count": control["raw_passing_count"],
+            "corrected_passing_count": control["corrected_passing_count"],
+            "raw_passing_symbols": control["raw_passing_symbols"],
+            "corrected_passing_symbols": control["corrected_passing_symbols"],
+        },
+        "survivorship_bias_warning": SURVIVORSHIP_BIAS_WARNING,
         "no_edge_message": NO_ML_EDGE_MESSAGE,
         "message": (
             NO_ML_EDGE_MESSAGE if not with_edge else
             f"{len(with_edge)} of {len(evaluated_syms)} evaluated symbol(s) beat all "
-            f"OOS baselines; others show '{NO_ML_EDGE_MESSAGE}'."
+            f"OOS baselines and the {control['method']} correction "
+            f"(alpha={control['alpha']}, {control['combinations_tested']} tests); "
+            f"others show '{NO_ML_EDGE_MESSAGE}'."
         ),
     }
+
+    if freeze_models:
+        from src.ml.frozen import freeze_trained_models
+        report["frozen_forward_test"] = freeze_trained_models(
+            cfg, db, report=report, frozen_on=frozen_on
+        )
     return report
 
 
@@ -704,11 +866,23 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--fetch", action="store_true", help="fetch ~5y history for watchlist+universe+benchmark")
     parser.add_argument("--report", action="store_true", help="run walk-forward comparison and write JSON report")
+    parser.add_argument(
+        "--freeze", action="store_true",
+        help="save trained models and freeze date (default with --report unless --no-freeze)",
+    )
+    parser.add_argument(
+        "--no-freeze", action="store_true",
+        help="skip saving frozen models with --report",
+    )
+    parser.add_argument(
+        "--frozen-on", default=None,
+        help="YYYY-MM-DD training cutoff/freeze date (default: latest stored session)",
+    )
     parser.add_argument("--config", default=None, help="path to config.yaml")
     parser.add_argument("--db", default=None, help="path to SQLite DB (default: config/env)")
     args = parser.parse_args(argv)
-    if not args.fetch and not args.report:
-        parser.error("choose --fetch and/or --report")
+    if not args.fetch and not args.report and not args.freeze:
+        parser.error("choose --fetch, --report and/or --freeze")
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     cfg = load_config(args.config)
     db = _resolve_db(cfg, args.db)
@@ -723,16 +897,35 @@ def main(argv: list[str] | None = None) -> int:
             "max_attempts": fetched["max_attempts"],
             "result_count": len(fetched["results"]),
             "failed_symbols": fetched["failed_symbols"],
+            "failure_diagnostics": fetched.get("failure_diagnostics", {}),
             "warnings": fetched["warnings"],
         }), indent=2))
 
     if args.report:
-        report = run_ml_research(cfg, db)
+        should_freeze = not args.no_freeze
+        report = run_ml_research(
+            cfg, db, freeze_models=should_freeze, frozen_on=args.frozen_on
+        )
         out_path = write_ml_report(report, cfg=cfg)
         print(json.dumps(_json_safe({
             "report_path": str(out_path),
             "generated_at": report["generated_at"],
             "summary": report["summary"],
+            "frozen_forward_test": report.get("frozen_forward_test"),
+        }), indent=2))
+    elif args.freeze:
+        from src.ml.frozen import freeze_trained_models
+        from src.ml.report import load_ml_report
+        loaded = load_ml_report(cfg)
+        if not loaded:
+            parser.error("--freeze requires an existing report; run --report first")
+        loaded["frozen_forward_test"] = freeze_trained_models(
+            cfg, db, report=loaded, frozen_on=args.frozen_on
+        )
+        out_path = write_ml_report(loaded, cfg=cfg)
+        print(json.dumps(_json_safe({
+            "report_path": str(out_path),
+            "frozen_forward_test": loaded["frozen_forward_test"],
         }), indent=2))
     return 0
 

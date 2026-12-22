@@ -266,6 +266,67 @@ export interface MLMetrics {
   folds?: number;
   long_signals_in_schedule?: number;
   buy_signals_in_schedule?: number;
+  effective_sample_size?: number;
+  effective_correct?: number;
+  effective_accuracy?: number;
+  p_value_raw?: number;
+  p_value_adjusted?: number;
+  p_value_corrected?: number;
+  significant_after_correction?: boolean;
+}
+
+export interface MLMultipleTestingGate {
+  method?: string;
+  correction?: string;
+  alpha?: number;
+  family_size?: number;
+  raw_gate_pass?: boolean;
+  corrected_gate_pass?: boolean;
+  best_model?: string | null;
+  best_model_p_value_raw?: number | null;
+  best_model_p_value_adjusted?: number | null;
+  significant_after_correction?: boolean;
+  raw?: {
+    gate_pass?: boolean;
+    best_model?: string | null;
+    p_value_raw?: number | null;
+  };
+  corrected?: {
+    gate_pass?: boolean;
+    best_model?: string | null;
+    p_value_adjusted?: number | null;
+    significant_after_correction?: boolean;
+  };
+}
+
+export interface MLBaselineWindowShare {
+  windows_beaten: number;
+  windows_total: number;
+  share: number;
+  share_pct: number;
+}
+
+export interface MLFoldRobustness {
+  fold?: number;
+  test_start_date?: string;
+  test_end_date?: string;
+  rebalance_periods?: number;
+  best_model_return_pct?: number | null;
+  baseline_returns_pct?: Record<string, number>;
+  beats_baselines?: Record<string, boolean>;
+}
+
+export interface MLWindowRobustness {
+  best_model?: string | null;
+  walk_forward_windows: number;
+  windows_total?: number;
+  baselines: Record<string, MLBaselineWindowShare>;
+  baseline_win_share_pct?: Record<string, number>;
+  effective_sample_size: number;
+  overlap_adjusted_effective_sample_size?: number;
+  horizon_days?: number;
+  effective_sample_size_definition?: string;
+  folds?: MLFoldRobustness[];
 }
 
 export interface MLWalkForwardWindow {
@@ -317,6 +378,13 @@ export interface MLViewResponse {
   first_test_date?: string;
   last_test_date?: string;
   rebalance_periods?: number;
+  raw_show_ml_view?: boolean;
+  raw_gate_pass?: boolean;
+  corrected_gate_pass?: boolean;
+  survivorship_bias_warning?: string;
+  multiple_testing?: MLMultipleTestingGate | null;
+  window_robustness?: MLWindowRobustness | null;
+  frozen_forward_test?: FrozenForwardMetadata | null;
 }
 
 /* ---------- Paper vs Index (virtual money only) ---------- */
@@ -391,6 +459,66 @@ export interface PaperTrack {
   snapshots: PaperSnapshot[];
 }
 
+export interface FrozenForwardSymbolStats {
+  symbol: string;
+  exchange?: string;
+  model?: string;
+  status?: string;
+  first_forward_date?: string;
+  latest_forward_date?: string;
+  predictions?: number;
+  effective_sample_size?: number;
+  periods?: number;
+  active_trades?: number;
+  winning_trades?: number;
+  win_rate_pct?: number;
+  oos_accuracy?: number;
+  net_return_pct?: number;
+  last_signal?: string;
+  latest_date?: string;
+}
+
+export interface FrozenForwardMetadata {
+  status?: string;
+  frozen_on?: string | null;
+  frozen_at?: string | null;
+  artifact_path?: string;
+  metadata_path?: string;
+  artifact_sha256?: string;
+  models_saved?: number;
+  horizon_days?: number;
+  evaluation_rule?: string;
+  message?: string | null;
+}
+
+export interface FrozenForwardTest {
+  status?: 'ok' | 'awaiting_forward_data' | 'unavailable' | 'not_frozen' | string;
+  frozen_on?: string | null;
+  frozen_at?: string | null;
+  days_of_live_oos?: number;
+  status_label?: string | null;
+  message?: string | null;
+  evaluation_rule?: string;
+  horizon_days?: number;
+  transaction_cost_pct?: number;
+  models_frozen?: number;
+  evaluated_symbols?: FrozenForwardSymbolStats[];
+  awaiting_symbols?: Array<{ symbol: string; exchange?: string; reason?: string }>;
+  predictions?: Array<Record<string, unknown>>;
+  summary?: {
+    symbols_with_forward_outcomes?: number;
+    symbols_awaiting?: number;
+    evaluated_predictions?: number;
+    periods?: number;
+    active_trades?: number;
+    win_rate_pct?: number;
+    oos_accuracy?: number;
+    mean_symbol_net_return_pct?: number;
+  };
+  disclaimer?: string;
+  demo?: boolean;
+}
+
 export interface PaperSummary {
   demo?: boolean;
   status: 'ok' | 'insufficient_data';
@@ -405,6 +533,7 @@ export interface PaperSummary {
   behind_message: string;
   trades: PaperTrade[];
   warnings: string[];
+  frozen_forward_test?: FrozenForwardTest;
   config: {
     monthly_contribution: number;
     index_symbol: string;

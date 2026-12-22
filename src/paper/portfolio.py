@@ -278,8 +278,14 @@ def simulate_paper_portfolio(
     cfg: dict[str, Any],
     bars_by_key: dict[tuple[str, str], list[dict[str, Any]]],
     watchlist: list[dict[str, str]] | None = None,
+    *,
+    frozen_artifact: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """Pure simulation from stored-style bar rows (no network, no DB writes)."""
+    """Pure simulation from stored-style bar rows (no network, no DB writes).
+
+    ``frozen_artifact`` (optional) adds an additive frozen ML forward-test that
+    evaluates saved models only on rows strictly after ``frozen_on``.
+    """
     settings = get_paper_settings(cfg)
     contribution = settings["monthly_contribution"]
     index_symbol, index_exchange = settings["index_symbol"], settings["index_exchange"]
@@ -524,6 +530,14 @@ def simulate_paper_portfolio(
         summary_line = "Not enough stored data to compare the two paper tracks."
         behind_message = ""
 
+    from src.ml.frozen import evaluate_frozen_forward, frozen_forward_unavailable
+    if frozen_artifact is not None:
+        frozen_forward_test = evaluate_frozen_forward(
+            frozen_artifact, bars_by_key, cfg=cfg
+        )
+    else:
+        frozen_forward_test = frozen_forward_unavailable()
+
     return {
         "status": status,
         "disclaimer": DISCLAIMER,
@@ -537,6 +551,7 @@ def simulate_paper_portfolio(
         "behind_message": behind_message,
         "trades": trades,
         "warnings": warnings,
+        "frozen_forward_test": frozen_forward_test,
         "config": {
             "monthly_contribution": contribution,
             "index_symbol": index_symbol,
@@ -549,7 +564,12 @@ def simulate_paper_portfolio(
     }
 
 
-def _load_inputs(cfg: dict[str, Any], db_path: str | Path) -> tuple[list[dict[str, str]], dict[tuple[str, str], list[dict[str, Any]]]]:
+def _load_inputs(
+    cfg: dict[str, Any],
+    db_path: str | Path,
+    *,
+    extra_keys: list[tuple[str, str]] | None = None,
+) -> tuple[list[dict[str, str]], dict[tuple[str, str], list[dict[str, Any]]]]:
     settings = get_paper_settings(cfg)
     data_cfg = cfg.get("data", {}) or {}
     source = data_cfg.get("default_source")
@@ -566,7 +586,14 @@ def _load_inputs(cfg: dict[str, Any], db_path: str | Path) -> tuple[list[dict[st
             keys.append((sym, exch))
     idx_key = (settings["index_symbol"], settings["index_exchange"])
     if idx_key not in seen:
+        seen.add(idx_key)
         keys.append(idx_key)
+    for raw_sym, raw_exch in extra_keys or []:
+        sym = str(raw_sym or "").strip().upper()
+        exch = str(raw_exch or "NSE").strip().upper()
+        if sym and exch in ("NSE", "BSE") and (sym, exch) not in seen:
+            seen.add((sym, exch))
+            keys.append((sym, exch))
     bars_by_key: dict[tuple[str, str], list[dict[str, Any]]] = {}
     for sym, exch in keys:
         bars_by_key[(sym, exch)] = storage.get_bars(
@@ -578,9 +605,26 @@ def _load_inputs(cfg: dict[str, Any], db_path: str | Path) -> tuple[list[dict[st
 def run_paper_portfolio(
     cfg: dict[str, Any], db_path: str | Path, *, persist: bool = True,
 ) -> dict[str, Any]:
-    """Load stored bars, simulate both paper tracks, persist trades/snapshots."""
-    watchlist, bars_by_key = _load_inputs(cfg, db_path)
-    summary = simulate_paper_portfolio(cfg, bars_by_key, watchlist=watchlist)
+    """Load stored bars, simulate both paper tracks, persist trades/snapshots.
+
+    When a frozen ML artifact exists, its symbols and benchmark are loaded too
+    so the additive forward-test can evaluate only stored rows after frozen_on.
+    """
+    from src.ml.frozen import load_frozen_artifact
+    artifact = load_frozen_artifact(cfg)
+    extra_keys: list[tuple[str, str]] = []
+    if artifact:
+        for sym, info in (artifact.get("symbols") or {}).items():
+            exch = (info or {}).get("exchange") if isinstance(info, dict) else None
+            extra_keys.append((str(sym), str(exch or "NSE")))
+        extra_keys.append((
+            str(artifact.get("benchmark_symbol") or "^NSEI"),
+            str(artifact.get("benchmark_exchange") or "NSE"),
+        ))
+    watchlist, bars_by_key = _load_inputs(cfg, db_path, extra_keys=extra_keys)
+    summary = simulate_paper_portfolio(
+        cfg, bars_by_key, watchlist=watchlist, frozen_artifact=artifact
+    )
     if persist:
         snapshots = [
             {**snap, "track": track_key}

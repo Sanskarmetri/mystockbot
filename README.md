@@ -35,8 +35,13 @@ Fair ML research pipeline (research only; existing SQLite schema, DB gitignored)
 ```bash
 source .venv/bin/activate
 python -m src.ml.pipeline --fetch    # ~5y daily bars, 3 s spacing, retries
-python -m src.ml.pipeline --report   # walk-forward comparison -> reports/ml_model_comparison.json
+python -m src.ml.pipeline --report   # walk-forward + corrections + auto-freeze
+python -m src.ml.pipeline --report --no-freeze                  # report only
+python -m src.ml.pipeline --freeze --frozen-on YYYY-MM-DD       # explicit freeze
 ```
+
+`--report` auto-saves the frozen model artifact (`reports/ml_frozen_models.joblib`)
+and metadata (`reports/ml_frozen_models.json`) unless `--no-freeze` is passed.
 
 React frontend (needs the API running):
 
@@ -117,11 +122,21 @@ app.py (Streamlit) reads/writes the same modules and tables — kept intact.
 - `src/ml/models.py` — modular scikit-learn registry: logistic regression,
   random forest, gradient boosting (fixed seeds, no data shuffle)
 - `src/ml/validation.py` — purged expanding walk-forward splits, OOS
-  accuracy/precision, cost-aware long/cash strategy simulation & baselines
+  accuracy/precision, cost-aware long/cash strategy simulation & baselines,
+  per-fold returns, raw binomial p-values and effective sample size
+- `src/ml/hardening.py` — exact one-sided binomial tail, Benjamini-Hochberg /
+  Bonferroni adjustments, family-wide symbol × model gate, walk-forward window
+  counts/shares and overlap-adjusted effective sample size
+- `src/ml/frozen.py` — freeze trained best models at a cutoff date, checksummed
+  JSON metadata, strict post-freeze forward evaluation for the paper page
+- `src/ml/failure_diagnostics.py` — recorded TATAMOTORS failure and verified
+  successor-ticker diagnostics (never auto-substituted)
 - `src/ml/pipeline.py` — 5-year fetch (watchlist + configured universe +
-  benchmark, 3 s spacing/retries, existing schema) and JSON report CLI
+  benchmark, 3 s spacing/retries, existing schema), JSON report CLI, optional
+  auto-freeze (`--no-freeze` / `--freeze` / `--frozen-on`)
 - `src/ml/report.py` — per-symbol ML view sanitizer (only exposes a view when
-  best model strictly beat all OOS baselines; fallback exact message)
+  best model strictly beat all three OOS baselines AND passes the correction;
+  fallback exact message, no metrics leaked; additive warning/gate metadata)
 - `src/strategy/models.py` — `StrategyConfig`, `Position`, `PortfolioContext`,
   `SignalResult`, condition/risk result types (BUY/SELL/HOLD/NO-TRADE)
 - `src/strategy/baseline.py` — deterministic baseline evaluation (no LLM, no broker)
@@ -529,15 +544,35 @@ A virtual monthly SIP comparing two paper tracks over stored daily bars.
 - **Additive API**: `GET /api/paper/summary` (alias `/api/paper/portfolio`,
   `POST /api/paper/run`) recomputes + persists, `GET /api/paper/trades?track=`,
   `GET /api/paper/snapshots?track=`.
+- **Frozen forward-test (additive, same `/api/paper/summary`)**: when a frozen
+  artifact exists (`reports/ml_frozen_models.joblib`, override with
+  `MYSTOCKBOT_ML_FROZEN`), the paper summary includes `frozen_forward_test`.
+  Each saved model's best reported model is trained using only stored bars with
+  session dates `<= frozen_on`; evaluation passes the model only feature rows
+  whose session date is **strictly `> frozen_on`** (no pre-freeze row ever
+  enters prediction/metrics). The response carries `frozen_on`,
+  `days_of_live_oos`, evaluated/awaiting symbols, per-day predictions, and the
+  exact label format `frozen on <date>, N days of live out-of-sample` (for
+  example `frozen on 2026-12-21, 0 days of live out-of-sample` before any new
+  session is stored, with status `awaiting_forward_data`). If no artifact exists
+  the block honestly reports `status: unavailable`. The Paper vs Index UI adds
+  a "Frozen ML forward test" panel showing the label, evaluated symbols or the
+  awaiting reason, and any post-freeze predictions.
 - **UI**: "Paper vs Index" page with the required notice, two-track metrics,
-  a lightweight-charts comparison line, monthly snapshot table, holdings and
-  assumptions. `DEMO` fixtures are synthetic, flagged and isolated.
+  a lightweight-charts comparison line, monthly snapshot table, holdings,
+  frozen forward-test panel, and assumptions. `DEMO` fixtures are synthetic,
+  flagged and isolated.
 - **Tests**: `tests/test_paper.py` covers cost calculation, monthly
   contribution timing, no-lookahead (mutating future bars leaves past trades
   identical), comparison math/messages, additive tables and API; vitest
-  `src/lib/paper.test.tsx` covers leader/notice/format/insufficient-data UI.
+  `src/lib/paper.test.tsx` (9 tests) covers leader/notice/format/
+  insufficient-data UI, the exact frozen status helper/label, evaluated
+  forward rows, awaiting-data honesty and demo isolation.
   Real local verification (2026-12-21, 7 monthly contributions, stored
-  NIFTYBEES + watchlist bars): index SIP 6.76% vs bot picks 1.81% (paper).
+  NIFTYBEES + watchlist bars): index SIP **6.76%** vs bot picks **1.51%**
+  (difference 5.25 pp, paper). Frozen artifact from the same session:
+  `frozen on 2026-12-21, 0 days of live out-of-sample` (50 models saved;
+  awaiting post-freeze bars).
 
 ## Daily stock analysis report (signals + risk levels)
 
@@ -644,46 +679,132 @@ not investment advice.
   - baselines on the identical OOS window/cost rule: deterministic 6-rule
     engine (`rules_engine`, same `baseline.evaluate` rules as-of each bar close),
     `buy_and_hold`, and `nifty` (`^NSEI` benchmark).
-- **Show-ML-view gate**: per symbol, the best model is the one with the highest
-  net OOS strategy return after costs. `show_ml_view` is true **only if that
-  best model's return strictly exceeds all three baselines** (ties fail).
-  Otherwise the symbol carries the exact fallback
-  `"No reliable ML edge found"` and the per-symbol API/UI exposes **no** model
-  metrics. The offline JSON report keeps the full comparison table for audit.
-- **Additive API**: `GET /api/ml/report?symbol=SYMBOL` returns the sanitized
-  per-symbol view (full comparison only when `show_ml_view` is true; otherwise
-  fallback message + disclaimer, no metrics). Without `symbol`, returns a
-  summary and sanitized views for all report symbols. Existing routes unchanged.
-- **UI**: AI Analysis page includes a per-symbol "ML research view" section.
-  When proven, it shows best model, OOS accuracy/precision, net return after
-  costs, max drawdown, win rate, trades and baseline comparison; otherwise it
-  shows only `"No reliable ML edge found"` and why. The exact disclaimer appears
-  in the report JSON, API payloads and UI (`DEMO` fixtures are synthetic and
-  explicitly flagged).
-- **Tests**: `tests/test_ml_pipeline.py` (16 tests: future-mutation feature
-  leakage checks, target/tail drop, strict beats equal returns, expanding purged
-  walk-forward splits & train-only fitting, exact cost/drawdown/win-rate math,
-  classification metrics, strict-best-model gate, config validation,
-  3 s spacing/exponential retry/failure isolation/1825-day lookback/existing
-  schema, report JSON safety and API fallback sanitization) and vitest
-  `src/lib/ml.test.tsx` (4 tests: exact disclaimer/fallback hiding metrics,
-  comparison-table rendering, demo isolation, no-edge source). Live local
-  verification on 2026-12-21 (`yahoo`; 52 requested symbols incl. `^NSEI`, 8
-  expanding folds, first/last test `2023-04-10` → `2026-12-07`): 50 symbols
-  evaluated, `TATAMOTORS` returned Yahoo 404 and is honestly reported as
-  insufficient/unavailable; the strict gate showed the comparison view for 6
-  symbols (`LT`, `AXISBANK`, `MAXHEALTH`, `WIPRO`, `NESTLEIND`, `ONGC`) and the
-  exact fallback for the other 44. Best-model counts: logistic regression 20,
-  random forest 16, gradient boosting 14. `reports/ml_model_comparison.json` is
-  computed from fetched data stored in the gitignored local DB; these are
-  historical research results, not forecasts.
+- **Survivorship-bias warning (exact, always visible)**: the report root,
+  `settings`, `summary`, every API root/per-symbol view and UI (including
+  fallback views) carry
+  `"Universe is today's index constituents; historical results are optimistic."`
+  The universe remains shipped as current index constituents; historical
+  simulation over it is explicitly labeled optimistic rather than silently
+  treated as point-in-time.
+- **Family-wide multiple-testing control** (`src/ml/hardening.py`):
+  - The tested family is **all evaluated symbol × model combinations**
+    (`ml.multiple_testing`, defaults: `correction: benjamini_hochberg`,
+    `alpha: 0.05`; `bonferroni` also supported and validated).
+  - Raw p-values use a **one-sided exact binomial test** of non-overlapping
+    horizon-spaced OOS directional accuracy `> 0.5`; overlapping 10-day target
+    rows are not counted as independent samples (the exact binomial upper tail
+    is computed directly, no normal approximation).
+  - `raw_show_ml_view`: the symbol's best model strictly beats all three OOS
+    baselines after costs (same strict raw gate as before).
+  - `show_ml_view` (the effective gate): raw pass **and** the combination's
+    adjusted p-value `<= alpha` after BH/Bonferroni correction across the
+    family. Raw and corrected results are reported side by side: report
+    `multiple_testing.results` lists all 150 tested symbol × model
+    combinations with raw/adjusted p-values and raw/corrected gate flags, and
+    `multiple_testing` plus `summary.multiple_testing` expose
+    `raw_passing_symbols` / `corrected_passing_symbols` /
+    `withheld_after_correction` and counts.
+  - Each evaluated symbol's `multiple_testing` carries `raw` and `corrected`
+    gate blocks (raw p, adjusted p, pass/fail); per-model metrics carry
+    `p_value_raw`, `p_value_adjusted`, `significant_after_correction`.
+- **Window robustness and effective sample size** (per symbol, based on its
+  best model): `window_robustness` reports `walk_forward_windows` (number of
+  OOS folds), for each baseline (`rules_engine`, `buy_and_hold`, `nifty`) the
+  `windows_beaten` count, `windows_total`, `share` / `share_pct`, plus per-fold
+  model vs baseline returns and beat flags, and
+  `effective_sample_size` / `overlap_adjusted_effective_sample_size` — the
+  number of non-overlapping horizon-spaced OOS periods after overlapping
+  10-day targets are removed (definition included inline).
+- **Frozen forward-test**: `--report` auto-freezes (`--no-freeze` skips;
+  `--freeze` re-freezes from the existing report; `--frozen-on YYYY-MM-DD`
+  chooses the cutoff, default latest stored session). `src/ml/frozen.py` fits
+  each evaluated symbol's best reported model using only bars/labels with
+  session dates `<= frozen_on`, then saves:
+  - `reports/ml_frozen_models.joblib` (compressed trained models + freeze date,
+    configurable `ml.frozen_model_path`),
+  - `reports/ml_frozen_models.json` (human-readable metadata with
+    `frozen_on`, `frozen_at`, per-symbol model/train-row/date ranges,
+    `models_saved`, `artifact_sha256`; configurable `ml.frozen_metadata_path`).
+  The report records this under additive `frozen_forward_test`. The Paper vs
+  Index page/API loads the artifact and evaluates it only on stored rows with
+  dates **strictly after `frozen_on`** (see Paper vs Index section), displaying
+  the exact format `frozen on <date>, N days of live out-of-sample`.
+- **TATAMOTORS failure diagnosis**: the 2026-12-21/22 live run shows
+  `TATAMOTORS` Yahoo returns **HTTP 404** with no stored bars created; it is
+  reported as insufficient/unavailable, not fabricated. `src/ml/failure_diagnostics.py`
+  records the failure and lists the verified candidate successor tickers
+  `TMPV` (`TMPV.NS`, Tata Motors Passenger Vehicles Limited) and `TMCV`
+  (`TMCV.NS`, Tata Motors Limited): both resolved via the configured Yahoo
+  provider (4 daily bars each, last resolved session `2026-12-18`,
+  checked `2026-12-22`), with `substituted: false`. They are shown in
+  `fetch_failure_diagnostics` diagnostics only — **neither is auto-substituted
+  or added to `ml.universe`**; confirm a ticker resolves to real data before
+  changing the universe.
+- **Sanitized API contract preserved**: `GET /api/ml/report?symbol=SYMBOL`
+  exposes full model/baseline metrics only when `show_ml_view` passes. When the
+  corrected gate withholds a symbol (even if the raw gate passed), the view
+  returns the exact fallback `"No reliable ML edge found"` with no model,
+  baseline or `return_pct` metrics, while still showing the survivorship warning
+  and raw-vs-corrected gate metadata. The root payload's `multiple_testing` is
+  sanitized to aggregate fields (no `results` metrics) when no ML view passes;
+  the offline JSON report keeps the full audit table. Existing routes unchanged.
+- **UI**: AI Analysis page includes the per-symbol "ML research view" with the
+  exact survivorship-bias warning (always visible), raw-vs-corrected gate panel
+  (raw p, adjusted p, correction, alpha, why withheld), window-robustness panel
+  (window counts, share beating each baseline, effective N), and best-model
+  comparison only when proven; otherwise only `"No reliable ML edge found"` and
+  why, with no leaked metrics. The exact disclaimer appears in the report JSON,
+  API payloads and UI (`DEMO` fixtures are synthetic and explicitly flagged).
+- **Tests**: `tests/test_ml_pipeline.py` (16 tests: feature leakage checks,
+  target/tail drop, strict beats equal returns, expanding purged walk-forward
+  splits & train-only fitting, exact cost/drawdown/win-rate math,
+  classification metrics, strict-best-model gate, config validation, 3 s
+  spacing/exponential retry/failure isolation/1825-day lookback/existing
+  schema, report JSON safety and API fallback sanitization) plus
+  `tests/test_ml_hardening.py` (10 tests: exact binomial/BH/Bonferroni math,
+  raw vs corrected gate side-by-side, Bonferroni config, window counts/shares/
+  effective N, pipeline report integration, sanitized API no-metric fallback
+  while showing raw vs corrected, freeze trains only through cutoff and
+  post-freeze forward evaluation passes only strict `> frozen_on` rows,
+  frozen forward API status after loading saved artifact, unavailable/awaiting
+  frozen status, TATAMOTORS verified-successor diagnostics without
+  substitution). Frontend vitest `src/lib/ml.test.tsx` (6 tests) covers exact
+  disclaimer/fallback, proven comparison table, raw-vs-corrected withheld panel
+  without metrics, warning in fallback, and demo isolation.
+  Live local verification on 2026-12-21/22 (`yahoo`; 52 requested symbols
+  incl. `^NSEI` — 50 configured index constituents + watchlist-only `TITAN` +
+  benchmark; 8 expanding folds, first/last test `2023-04-10` → `2026-12-07`):
+  50 of 51 equity symbols evaluated, `TATAMOTORS` unavailable (Yahoo 404),
+  3 models. **150 symbol × model combinations tested.** Raw gate passed 6
+  symbols (`LT`, `AXISBANK`, `MAXHEALTH`, `WIPRO`, `NESTLEIND`, `ONGC`);
+  **after BH correction at alpha=0.05, 0 symbols pass** — all 6 are withheld
+  (`show_ml_view: false`; e.g. `LT` raw p=0.104087, adjusted p=0.74348) and
+  the API returns the exact fallback for every symbol. Best-model counts:
+  logistic regression 20, random forest 16, gradient boosting 14. Frozen
+  artifact: 50 models saved, `frozen_on: "2026-12-21"`, metadata SHA-256
+  `83fe31cf7156eefdb63bb10c2582a79787311abfcef7a2923ee49a4c3481d438`; paper
+  summary label `frozen on 2026-12-21, 0 days of live out-of-sample`
+  (awaiting post-freeze bars). `reports/ml_model_comparison.json` is computed
+  from fetched data stored in the gitignored local DB; these are historical
+  research results, not forecasts.
 
 ## Tests
 
 ```bash
-pytest -q
-python -m py_compile app.py src/*.py src/marketdata/*.py src/analysis/*.py src/strategy/*.py src/api/*.py tests/*.py
+source .venv/bin/activate
+pytest -q          # 207 tests currently pass
+python -m py_compile app.py src/*.py src/marketdata/*.py src/analysis/*.py src/strategy/*.py src/api/*.py src/paper/*.py src/ml/*.py tests/*.py
 ```
+
+Backend ML hardening tests (`tests/test_ml_hardening.py`, 10 tests, offline):
+p-value corrections (exact binomial/BH/Bonferroni), family-wide gate raw vs
+corrected side by side, Bonferroni option, window counts/shares/effective N,
+pipeline report integration + warning + strict JSON, sanitized API withholding
+metrics, freeze cutoff training invariance + strict post-freeze evaluation
+(including paper summary flow), frozen API status loading saved artifact,
+unavailable/awaiting status, and TATAMOTORS verified-successor diagnostics
+without substitution. Existing `tests/test_ml_pipeline.py` (16 tests) remains
+intact.
 
 Backend API tests (`tests/test_api.py`, TestClient, isolated tmp config+DB):
 health/watchlist CRUD/market status/bars/analysis/series/evaluate/record-dedupe/
@@ -693,7 +814,7 @@ Frontend (`frontend/`):
 
 ```bash
 npm install
-npm test        # vitest: format helpers, demo isolation, nav contract, all-route render
+npm test        # vitest: 44 tests pass (8 files) — includes 6 ML + 9 paper tests
 npm run build   # tsc + production bundle
 ```
 

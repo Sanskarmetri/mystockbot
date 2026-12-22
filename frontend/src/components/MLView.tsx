@@ -1,5 +1,10 @@
 import { ds } from '../api/source';
-import type { MLMetrics, MLViewResponse } from '../api/types';
+import type {
+  MLMetrics,
+  MLMultipleTestingGate,
+  MLViewResponse,
+  MLWindowRobustness,
+} from '../api/types';
 import { useFetch } from '../lib/hooks';
 import { fmtNum } from '../lib/format';
 import { ErrorState, Section, Spinner, TableWrap } from './ui';
@@ -7,6 +12,8 @@ import { ErrorState, Section, Spinner, TableWrap } from './ui';
 export const ML_DISCLAIMER =
   'Educational analysis, not investment advice. Past performance does not predict future results.';
 export const NO_ML_EDGE_MESSAGE = 'No reliable ML edge found';
+export const SURVIVORSHIP_BIAS_WARNING =
+  "Universe is today's index constituents; historical results are optimistic.";
 
 function signedPct(v: number | null | undefined): string {
   if (v === null || v === undefined || !Number.isFinite(v)) return 'n/a';
@@ -25,6 +32,109 @@ function rowFrom(
   isBest: boolean,
 ) {
   return { key: `${kind}-${name}`, name, metrics, kind, isBest };
+}
+
+function formatPValue(v: number | null | undefined): string {
+  if (v === null || v === undefined || !Number.isFinite(v)) return 'n/a';
+  return v < 0.0001 ? v.toExponential(2) : v.toFixed(4);
+}
+
+function gateLabel(pass: boolean | undefined): string {
+  return pass ? 'pass' : 'fail';
+}
+
+const BASELINE_LABELS: Record<string, string> = {
+  rules_engine: '6-rule engine',
+  buy_and_hold: 'Buy & hold',
+  nifty: 'Nifty 50',
+};
+
+function MultipleTestingPanel({ gate }: { gate: MLMultipleTestingGate }) {
+  const method = gate.method ?? gate.correction ?? 'benjamini_hochberg';
+  const alpha = gate.alpha;
+  const familySize = gate.family_size;
+  const rawPass = gate.raw_gate_pass ?? gate.raw?.gate_pass ?? false;
+  const correctedPass = gate.corrected_gate_pass ?? gate.corrected?.gate_pass ?? false;
+  const rawP = gate.raw?.p_value_raw ?? gate.best_model_p_value_raw;
+  const adjustedP =
+    gate.corrected?.p_value_adjusted ?? gate.best_model_p_value_adjusted;
+  return (
+    <div className="panel p-4" data-testid="multiple-testing-panel">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <p className="eyebrow">Multiple-testing control</p>
+        <p className="text-xs text-mist-500">
+          {method}
+          {alpha != null ? ` · alpha ${fmtNum(alpha, 3)}` : ''}
+          {familySize != null ? ` · ${familySize} symbol × model tests` : ''}
+        </p>
+      </div>
+      <div className="mt-3 grid gap-3 sm:grid-cols-2">
+        <div className="rounded-lg border border-white/[0.07] bg-white/[0.02] p-3">
+          <p className="text-[11px] font-medium uppercase tracking-wider text-mist-500">
+            Raw gate
+          </p>
+          <p className="mt-1 text-sm text-mist-200">
+            Best model beats all three OOS baselines after costs
+          </p>
+          <p className="mt-2 text-xs text-mist-400">
+            raw p-value: <span className="tabular-nums text-mist-200">{formatPValue(rawP)}</span>
+            {' · '}gate: <span className="font-medium text-mist-200">{gateLabel(rawPass)}</span>
+          </p>
+        </div>
+        <div className="rounded-lg border border-white/[0.07] bg-white/[0.02] p-3">
+          <p className="text-[11px] font-medium uppercase tracking-wider text-mist-500">
+            Corrected gate
+          </p>
+          <p className="mt-1 text-sm text-mist-200">
+            Raw pass retained only if adjusted p-value ≤ alpha
+          </p>
+          <p className="mt-2 text-xs text-mist-400">
+            adjusted p-value:{' '}
+            <span className="tabular-nums text-mist-200">{formatPValue(adjustedP)}</span>
+            {' · '}gate: <span className="font-medium text-mist-200">{gateLabel(correctedPass)}</span>
+          </p>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function WindowRobustnessPanel({ robustness }: { robustness: MLWindowRobustness }) {
+  const baselines = Object.entries(robustness.baselines ?? {});
+  return (
+    <div className="panel p-4" data-testid="window-robustness-panel">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <p className="eyebrow">Walk-forward window robustness</p>
+        <p className="text-xs text-mist-500">
+          {robustness.walk_forward_windows} chronological windows · effective sample size{' '}
+          {robustness.effective_sample_size}
+          {robustness.horizon_days != null
+            ? ` after overlapping ${robustness.horizon_days}-day targets`
+            : ''}
+        </p>
+      </div>
+      <div className="mt-3 grid gap-2 sm:grid-cols-3">
+        {baselines.map(([key, stat]) => (
+          <div key={key} className="rounded-lg border border-white/[0.07] bg-white/[0.02] p-3">
+            <p className="text-[11px] uppercase tracking-wider text-mist-500">
+              {BASELINE_LABELS[key] ?? key}
+            </p>
+            <p className="mt-1 text-sm tabular-nums text-mist-100">
+              {stat.windows_beaten}/{stat.windows_total} windows beaten
+            </p>
+            <p className="mt-1 text-xs tabular-nums text-mist-400">
+              {fmtNum(stat.share_pct, 1)}% share of windows
+            </p>
+          </div>
+        ))}
+      </div>
+      <p className="mt-3 text-xs leading-relaxed text-mist-500">
+        Effective sample size counts non-overlapping horizon-spaced OOS periods, not every
+        overlapping daily target. A window is counted as beaten only when the best model&apos;s
+        net return after costs strictly exceeds that baseline in that fold.
+      </p>
+    </div>
+  );
 }
 
 /** Pure rendered body for the ML research view (exported for SSR/vitest). */
@@ -48,6 +158,20 @@ export function MLReportBody({ view }: { view: MLViewResponse }) {
         {disclaimer}
       </div>
 
+      <div
+        className="panel border-caution-300/25 px-4 py-3 text-sm text-caution-200"
+        role="note"
+        data-testid="survivorship-bias-warning"
+      >
+        <span
+          dangerouslySetInnerHTML={{
+            __html: `Survivorship-bias warning: ${SURVIVORSHIP_BIAS_WARNING}`,
+          }}
+        />
+      </div>
+
+      {view.multiple_testing && <MultipleTestingPanel gate={view.multiple_testing} />}
+
       {!view.show_ml_view ? (
         <>
           <div className="panel border-caution-300/25 p-4" role="status">
@@ -59,7 +183,9 @@ export function MLReportBody({ view }: { view: MLViewResponse }) {
           </div>
           <p className="text-xs leading-relaxed text-mist-500">
             Model comparison details are withheld unless the best OOS model beats all three
-            baselines; stored results still retain the full research comparison report.
+            baselines after costs and survives the family-wide multiple-testing correction;
+            stored results still retain the full research comparison report with raw and
+            corrected results side by side.
           </p>
         </>
       ) : (
@@ -88,6 +214,10 @@ export function MLReportBody({ view }: { view: MLViewResponse }) {
             <p className="border-l-2 border-pulse-400/50 pl-3 text-xs text-pulse-300">
               DEMO fixture — synthetic ML comparison values only; not real market results.
             </p>
+          )}
+
+          {view.window_robustness && (
+            <WindowRobustnessPanel robustness={view.window_robustness} />
           )}
 
           <TableWrap>
@@ -204,6 +334,11 @@ export function MLResearchSection({
           <div className="panel border-caution-300/25 px-4 py-3 text-sm text-caution-200" role="note">
             {ML_DISCLAIMER}
           </div>
+          <div
+            className="panel border-caution-300/25 px-4 py-3 text-sm text-caution-200"
+            role="note"
+            dangerouslySetInnerHTML={{ __html: SURVIVORSHIP_BIAS_WARNING }}
+          />
           <Spinner label="Checking stored ML comparison for this symbol…" />
         </div>
       ) : (

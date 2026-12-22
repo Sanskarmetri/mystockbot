@@ -6,6 +6,7 @@ import {
   INDEX_AHEAD_MESSAGE,
   PAPER_DISCLAIMER,
   fmtSignedPct,
+  frozenForwardLabel,
   paperChartPoints,
   paperCostRatioPct,
   paperLeaderLabel,
@@ -86,6 +87,16 @@ export function PaperSummaryView({ summary }: { summary: PaperSummary }) {
   const picksByMonth = new Map(picks.snapshots.map((s) => [s.month, s]));
   const indexByMonth = new Map(index.snapshots.map((s) => [s.month, s]));
   const months = index.snapshots.map((s) => s.month);
+  const frozen = summary.frozen_forward_test;
+  const frozenLabel = frozenForwardLabel(frozen);
+  const frozenEvals = frozen?.evaluated_symbols ?? [];
+  const frozenCount = frozen?.models_frozen ?? 0;
+  const frozenCountLabel = `${frozenCount} frozen model${frozenCount === 1 ? '' : 's'}`;
+  const awaitingCount = frozen?.awaiting_symbols?.length ?? 0;
+  const awaitingDetail =
+    awaitingCount > 0
+      ? ` (${awaitingCount} symbol${awaitingCount === 1 ? '' : 's'} awaiting data after the freeze date)`
+      : '';
 
   return (
     <div className="flex flex-col gap-7">
@@ -147,6 +158,92 @@ export function PaperSummaryView({ summary }: { summary: PaperSummary }) {
           subtitle={`Bot picks split the same contribution across the top ${summary.config.top_n} ranked watchlist symbol${summary.config.top_n === 1 ? '' : 's'} using only bars available on each contribution date.`}
         />
       </div>
+
+      <Section
+        title="Frozen ML forward-test"
+        hint="Saved trained models evaluated only on stored sessions strictly after the freeze date"
+      >
+        {!frozen || !frozen.frozen_on || !frozenLabel ? (
+          <DataNote>
+            {frozen?.message ||
+              'No frozen ML models saved yet — run `python -m src.ml.pipeline --report` to freeze models.'}
+          </DataNote>
+        ) : (
+          <div className="panel p-5" data-testid="frozen-forward-test">
+            <div className="flex flex-wrap items-baseline justify-between gap-3">
+              <div>
+                <p className="eyebrow">Out-of-sample forward-test</p>
+                <p role="status" className="mt-1 text-lg font-semibold tracking-tight text-mist-100">
+                  {frozenLabel}
+                </p>
+              </div>
+              <span className="rounded-full border border-iris-400/35 bg-iris-400/10 px-2.5 py-1 text-[11px] font-medium text-iris-300">
+                {frozenCountLabel}
+              </span>
+            </div>
+            {frozen.demo && (
+              <p className="mt-2 border-l-2 border-pulse-400/50 pl-3 text-xs text-pulse-300">
+                DEMO fixture — synthetic frozen forward-test values only; not real market results.
+              </p>
+            )}
+            <p className="mt-3 text-xs leading-relaxed text-mist-500">
+              {frozen.evaluation_rule ||
+                'Only stored daily rows with session date strictly after frozen_on are evaluated by the frozen models; earlier rows are never passed to them.'}
+              {frozen.horizon_days != null
+                ? ` Horizon: ${frozen.horizon_days} trading sessions.`
+                : ''}
+            </p>
+            {frozenEvals.length > 0 ? (
+              <div className="mt-4">
+                <TableWrap>
+                  <table className="w-full min-w-[680px] border-collapse text-left text-sm">
+                    <thead>
+                      <tr className="border-b border-white/[0.07] text-[11px] uppercase tracking-wider text-mist-500">
+                        <th className="px-3 py-2 font-medium">Symbol</th>
+                        <th className="px-3 py-2 font-medium">Frozen model</th>
+                        <th className="px-3 py-2 text-right font-medium">Post-freeze rows</th>
+                        <th className="px-3 py-2 text-right font-medium">Effective sample</th>
+                        <th className="px-3 py-2 text-right font-medium">Active trades</th>
+                        <th className="px-3 py-2 text-right font-medium">OOS accuracy</th>
+                        <th className="px-3 py-2 text-right font-medium">Net return</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {frozenEvals.map((row) => (
+                        <tr key={row.symbol} className="border-b border-white/[0.04] last:border-0">
+                          <td className="px-3 py-2.5 font-medium text-mist-100">{row.symbol}</td>
+                          <td className="px-3 py-2.5 text-mist-300">{row.model ?? '—'}</td>
+                          <td className="px-3 py-2.5 text-right tabular-nums text-mist-300">
+                            {row.predictions ?? 0}
+                          </td>
+                          <td className="px-3 py-2.5 text-right tabular-nums text-mist-300">
+                            {row.effective_sample_size ?? 0}
+                          </td>
+                          <td className="px-3 py-2.5 text-right tabular-nums text-mist-300">
+                            {row.active_trades ?? 0}
+                          </td>
+                          <td className="px-3 py-2.5 text-right tabular-nums text-mist-300">
+                            {row.oos_accuracy != null
+                              ? `${(row.oos_accuracy * 100).toFixed(1)}%`
+                              : 'n/a'}
+                          </td>
+                          <td className="px-3 py-2.5 text-right tabular-nums text-mist-100">
+                            {fmtSignedPct(row.net_return_pct)}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </TableWrap>
+              </div>
+            ) : (
+              <p className="mt-3 text-xs leading-relaxed text-mist-500">
+                {`No realized post-freeze forward outcomes yet${awaitingDetail}. The models remain frozen; pre-freeze rows are never counted as forward-test results.`}
+              </p>
+            )}
+          </div>
+        )}
+      </Section>
 
       <Section
         title="Growth of virtual contributions"

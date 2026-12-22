@@ -123,6 +123,11 @@ ml:
   test_days: 126              # OOS test window per fold (about 6 months)
   gap_days: 10                # train/test purge gap (effective gap >= horizon)
   transaction_cost_pct: 0.2   # round-trip cost % per active trade (all strategies)
+  multiple_testing:
+    correction: "benjamini_hochberg"   # benjamini_hochberg or bonferroni
+    alpha: 0.05                        # gate alpha after family-wide correction
+  frozen_model_path: "reports/ml_frozen_models.joblib"      # saved trained frozen models
+  frozen_metadata_path: "reports/ml_frozen_models.json"     # human-readable freeze metadata
   models:
     - "logistic_regression"
     - "random_forest"

@@ -184,6 +184,40 @@ export const demo = {
       behind_message: 'The index SIP is ahead. Consider keeping your real money in the index fund.',
       trades: [],
       warnings: ['DEMO fixture — synthetic illustrative values only; not real market results.'],
+      frozen_forward_test: {
+        status: 'ok',
+        frozen_on: '2026-12-18',
+        frozen_at: '2026-12-18T12:00:00Z',
+        days_of_live_oos: 3,
+        status_label: 'frozen on 2026-12-18, 3 days of live out-of-sample',
+        evaluation_rule:
+          'Only stored daily rows with session date strictly after frozen_on are evaluated by the frozen models; earlier rows are never passed to them.',
+        horizon_days: 10,
+        transaction_cost_pct: 0.2,
+        models_frozen: 3,
+        demo: true,
+        evaluated_symbols: [],
+        awaiting_symbols: [
+          {
+            symbol: 'DEMO',
+            exchange: 'NSE',
+            reason: 'DEMO fixture — awaiting realized post-freeze forward outcomes.',
+          },
+        ],
+        predictions: [],
+        summary: {
+          symbols_with_forward_outcomes: 0,
+          symbols_awaiting: 1,
+          evaluated_predictions: 0,
+          periods: 0,
+          active_trades: 0,
+          win_rate_pct: 0,
+          oos_accuracy: 0,
+          mean_symbol_net_return_pct: 0,
+        },
+        disclaimer:
+          'Educational analysis, not investment advice. Past performance does not predict future results.',
+      },
       config: {
         monthly_contribution: 1000, index_symbol: 'NIFTYBEES', index_exchange: 'NSE',
         top_n: 1, start_date: null, costs: {}, index_costs: {},
@@ -339,6 +373,8 @@ export const demo = {
       message: 'No reliable ML edge found',
       detail: 'DEMO fixture — no ML edge shown for this symbol.',
       disclaimer,
+      survivorship_bias_warning:
+        "Universe is today's index constituents; historical results are optimistic.",
       generated_at: '2026-12-21T12:00:00Z',
     };
     if (sym !== 'DEMO') return delay(base);
@@ -390,6 +426,44 @@ export const demo = {
         folds: 4, min_train_days: 120, test_days: 32, gap_days: 10,
         effective_gap_days: 10, horizon_days: 10, windows: [],
       },
+      multiple_testing: {
+        method: 'benjamini_hochberg',
+        correction: 'benjamini_hochberg',
+        alpha: 0.05,
+        family_size: 150,
+        raw_gate_pass: true,
+        corrected_gate_pass: true,
+        best_model: 'random_forest',
+        best_model_p_value_raw: 0.004,
+        best_model_p_value_adjusted: 0.03,
+        significant_after_correction: true,
+        raw: { gate_pass: true, best_model: 'random_forest', p_value_raw: 0.004 },
+        corrected: {
+          gate_pass: true, best_model: 'random_forest',
+          p_value_adjusted: 0.03, significant_after_correction: true,
+        },
+      },
+      window_robustness: {
+        best_model: 'random_forest',
+        walk_forward_windows: 4,
+        windows_total: 4,
+        baselines: {
+          rules_engine: { windows_beaten: 3, windows_total: 4, share: 0.75, share_pct: 75.0 },
+          buy_and_hold: { windows_beaten: 4, windows_total: 4, share: 1.0, share_pct: 100.0 },
+          nifty: { windows_beaten: 4, windows_total: 4, share: 1.0, share_pct: 100.0 },
+        },
+        baseline_win_share_pct: { rules_engine: 75.0, buy_and_hold: 100.0, nifty: 100.0 },
+        effective_sample_size: 90,
+        overlap_adjusted_effective_sample_size: 90,
+        horizon_days: 10,
+        effective_sample_size_definition:
+          'DEMO fixture — non-overlapping horizon-spaced OOS periods only.',
+      },
+      survivorship_bias_warning:
+        "Universe is today's index constituents; historical results are optimistic.",
+      raw_show_ml_view: true,
+      raw_gate_pass: true,
+      corrected_gate_pass: true,
       settings: {
         target_horizon_days: 10, transaction_cost_pct: 0.2,
         benchmark_symbol: '^NSEI', effective_gap_days: 10, models: Object.keys(models),

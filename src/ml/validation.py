@@ -24,6 +24,7 @@ import pandas as pd
 from src.analysis.report import AnalysisReport
 from src.ml.constants import ML_DISCLAIMER, NO_ML_EDGE_MESSAGE
 from src.ml.features import FEATURE_COLUMNS
+from src.ml.hardening import non_overlapping_accuracy
 from src.ml.models import MODEL_NAMES, fit_predict
 from src.strategy.baseline import evaluate
 from src.strategy.models import StrategyConfig
@@ -381,6 +382,7 @@ def evaluate_models_and_baselines(
         raise ValueError("no rebalance rows in OOS period")
 
     models: dict[str, dict[str, Any]] = {}
+    model_predictions: dict[str, np.ndarray] = {}
     for name in model_names:
         preds = np.full(len(frame), -1, dtype=int)
         for split in splits:
@@ -392,6 +394,7 @@ def evaluate_models_and_baselines(
             )
         if np.any(preds[test_positions] < 0):
             raise ValueError(f"unpredicted OOS rows for {name}")
+        model_predictions[name] = preds
         cls = classification_metrics(y[test_positions], preds[test_positions])
         signals = {pos: bool(preds[pos] == 1) for pos in schedule}
         metrics = simulate_strategy(
@@ -399,6 +402,10 @@ def evaluate_models_and_baselines(
             include_curve=include_curves,
         )
         metrics.update(cls)
+        # Raw one-sided p-value on non-overlapping horizon-spaced OOS periods.
+        # The family-wide correction is applied after all symbols are evaluated.
+        effective = non_overlapping_accuracy(y, preds, schedule)
+        metrics.update(effective)
         metrics.update({
             "model": name,
             "folds": len(splits),
@@ -407,12 +414,17 @@ def evaluate_models_and_baselines(
         models[name] = metrics
 
     cfg = strategy_cfg or StrategyConfig()
-    rule_signals: dict[int, bool] = {}
-    for pos in schedule:
-        rule_signals[pos] = rule_engine_buy_signal(
-            frame.iloc[pos], symbol=symbol, exchange=exchange,
-            strategy_cfg=cfg, analysis_params=analysis_params,
-        )
+    rule_cache: dict[int, bool] = {}
+
+    def rule_signal_at(pos: int) -> bool:
+        if pos not in rule_cache:
+            rule_cache[pos] = rule_engine_buy_signal(
+                frame.iloc[pos], symbol=symbol, exchange=exchange,
+                strategy_cfg=cfg, analysis_params=analysis_params,
+            )
+        return rule_cache[pos]
+
+    rule_signals: dict[int, bool] = {pos: rule_signal_at(pos) for pos in schedule}
     rules_metrics = simulate_strategy(
         frame, rule_signals, horizon_days, cost_pct, schedule=schedule,
         include_curve=include_curves,
@@ -434,6 +446,52 @@ def evaluate_models_and_baselines(
     )
     nifty["label"] = "Nifty 50 (^NSEI benchmark)"
 
+    # Per-fold return breakdown for robustness diagnostics (window shares).
+    fold_results: list[dict[str, Any]] = []
+    for split in splits:
+        fold_schedule = rebalance_schedule(
+            split.test_end, split.test_start, horizon_days
+        )
+        fold_schedule = [
+            p for p in fold_schedule if split.test_start <= p < split.test_end
+        ]
+        if not fold_schedule:
+            continue
+        fold_model_returns: dict[str, float] = {}
+        for name, preds in model_predictions.items():
+            fold_signals = {p: bool(preds[p] == 1) for p in fold_schedule}
+            fold_metrics = simulate_strategy(
+                frame, fold_signals, horizon_days, cost_pct,
+                schedule=fold_schedule, include_curve=False,
+            )
+            fold_model_returns[name] = float(fold_metrics["return_pct"])
+        fold_rule_signals = {p: rule_signal_at(p) for p in fold_schedule}
+        fold_rules = simulate_strategy(
+            frame, fold_rule_signals, horizon_days, cost_pct,
+            schedule=fold_schedule, include_curve=False,
+        )
+        fold_first, fold_last = fold_schedule[0], fold_schedule[-1]
+        fold_bh = buy_and_hold_metrics(
+            frame, fold_first, fold_last, cost_pct, benchmark=False,
+            include_curve=False,
+        )
+        fold_nifty = buy_and_hold_metrics(
+            frame, fold_first, fold_last, cost_pct, benchmark=True,
+            include_curve=False,
+        )
+        fold_results.append({
+            "fold": split.fold,
+            "test_start_date": str(frame["date"].iloc[split.test_start]),
+            "test_end_date": str(frame["date"].iloc[split.test_end - 1]),
+            "rebalance_periods": len(fold_schedule),
+            "models_return_pct": fold_model_returns,
+            "baselines_return_pct": {
+                "rules_engine": float(fold_rules["return_pct"]),
+                "buy_and_hold": float(fold_bh["return_pct"]),
+                "nifty": float(fold_nifty["return_pct"]),
+            },
+        })
+
     return {
         "models": models,
         "baselines": {
@@ -444,6 +502,12 @@ def evaluate_models_and_baselines(
         "first_test_date": str(frame["date"].iloc[first_test]),
         "last_test_date": str(frame["date"].iloc[test_positions[-1]]),
         "rebalance_periods": len(schedule),
+        "effective_sample_size": len(schedule),
+        "effective_sample_size_definition": (
+            "non-overlapping horizon-spaced OOS periods; overlapping "
+            f"{int(horizon_days)}-day targets are not counted as independent samples"
+        ),
+        "fold_results": fold_results,
     }
 
 

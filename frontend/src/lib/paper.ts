@@ -1,5 +1,5 @@
 /** Paper vs Index display helpers (pure; backend computes authoritative math). */
-import type { PaperSnapshot, PaperSummary } from '../api/types';
+import type { FrozenForwardTest, PaperSnapshot, PaperSummary } from '../api/types';
 
 export const PAPER_DISCLAIMER =
   'Educational analysis with virtual money, not investment advice.';
@@ -38,4 +38,18 @@ export function returnSpreadPp(indexReturnPct: number, picksReturnPct: number): 
 export function paperCostRatioPct(costs: number, invested: number): number {
   if (!invested || invested <= 0) return 0;
   return (costs / invested) * 100;
+}
+
+/** Exact UI phrase: `frozen on <date>, N days of live out-of-sample`. */
+export function frozenForwardLabel(
+  frozen: FrozenForwardTest | null | undefined,
+): string | null {
+  if (!frozen || !frozen.frozen_on) return null;
+  if (frozen.status_label) return frozen.status_label;
+  const days =
+    typeof frozen.days_of_live_oos === 'number' &&
+    Number.isFinite(frozen.days_of_live_oos)
+      ? frozen.days_of_live_oos
+      : 0;
+  return `frozen on ${frozen.frozen_on}, ${days} days of live out-of-sample`;
 }
