@@ -523,8 +523,9 @@ export function HowItWorksBody({ payload }: { payload: HowItWorksResponse }) {
       </Section>
 
       <DataNote>
-        Intraday (1m/5m) storage and validation changes are design-only and documented in the README;
-        no intraday data is fetched. Research only — no broker, no orders, no live-trading code.
+        An additive 5-minute intraday research track now stores completed session bars in local,
+        gitignored Parquet (not SQLite) and reports its own timings/results in the README;
+        it is research/analysis only — no broker, no orders, no live-trading code.
       </DataNote>
     </div>
   );

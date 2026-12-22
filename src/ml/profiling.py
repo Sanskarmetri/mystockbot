@@ -46,6 +46,10 @@ STAGES: tuple[str, ...] = (
     "training",
     "evaluation",
 )
+# The 5-minute intraday research track is profiled with the same five
+# non-overlapping stage names and stored additively under ``intraday`` in the
+# profile JSON, leaving the existing daily profile schema untouched.
+INTRADAY_STAGES: tuple[str, ...] = STAGES
 PROFILE_DISCLAIMER = (
     "Engineering observability only: wall-clock timings and memory vary by "
     "machine, load and allocator; these are pipeline diagnostics, not market "
@@ -125,14 +129,32 @@ class _Measurement:
 
 
 class PipelineProfiler:
-    """Collect stage timings, row counts and memory statistics."""
+    """Collect stage timings, row counts and memory statistics.
 
-    def __init__(self, *, trace_python: bool = True) -> None:
+    ``track="daily"`` (default) keeps the original profile contract and stage
+    order. Pass ``stage_order=INTRADAY_STAGES, track="intraday_5m"`` for the
+    5-minute track; its section is merged into ``reports/pipeline_profile.json``
+    under ``intraday`` without rewriting the daily measurements.
+    """
+
+    def __init__(
+        self,
+        *,
+        trace_python: bool = True,
+        stage_order: tuple[str, ...] | None = None,
+        track: str = "daily",
+        metadata: dict[str, Any] | None = None,
+    ) -> None:
         self._created_at = time.perf_counter()
         self._created_iso = datetime.now(timezone.utc).isoformat()
         self._stages: dict[str, dict[str, Any]] = {}
         self._trace_python = bool(trace_python)
         self._owned_trace_depth = 0
+        self.stage_order: tuple[str, ...] = tuple(stage_order or STAGES)
+        if not self.stage_order:
+            raise ValueError("stage_order must be non-empty")
+        self.track = str(track or "daily")
+        self.metadata: dict[str, Any] = dict(metadata or {})
 
     def close(self) -> None:
         """Stop tracemalloc if a measured stage left it running."""
@@ -150,8 +172,10 @@ class PipelineProfiler:
         operation: str | None = None,
         trace_python: bool | None = None,
     ) -> _Measurement:
-        if name not in STAGES:
-            raise ValueError(f"unknown profiling stage {name!r}; expected one of {STAGES}")
+        if name not in self.stage_order:
+            raise ValueError(
+                f"unknown profiling stage {name!r}; expected one of {self.stage_order}"
+            )
         want_trace = self._trace_python if trace_python is None else bool(trace_python)
         started_trace = False
         if want_trace and not tracemalloc.is_tracing():
@@ -307,7 +331,7 @@ class PipelineProfiler:
 
     def to_dict(self, *, path: Path | None = None) -> dict[str, Any]:
         stages: dict[str, Any] = {}
-        for name in STAGES:
+        for name in self.stage_order:
             bucket = self._stages.get(name)
             if bucket is None or bucket["calls"] == 0:
                 stages[name] = {
@@ -355,7 +379,7 @@ class PipelineProfiler:
                 "operations": operations,
             }
         total = max(0.0, time.perf_counter() - self._created_at)
-        instrumented = sum(stages[s]["wall_time_seconds"] for s in STAGES)
+        instrumented = sum(stages[s]["wall_time_seconds"] for s in self.stage_order)
         env: dict[str, Any] = {
             "python": platform.python_version(),
             "platform": platform.platform(),
@@ -364,7 +388,7 @@ class PipelineProfiler:
             "sklearn": getattr(sklearn, "__version__", None),
             "cpu_count": os.cpu_count(),
         }
-        return {
+        out: dict[str, Any] = {
             "schema_version": 1,
             "generated_at": self._created_iso,
             "generated_at_utc": datetime.now(timezone.utc).isoformat(),
@@ -372,11 +396,34 @@ class PipelineProfiler:
             "disclaimer": PROFILE_DISCLAIMER,
             "measurement": dict(PROFILE_MEASUREMENT),
             "environment": env,
-            "stage_order": list(STAGES),
+            "stage_order": list(self.stage_order),
             "total_wall_time_seconds": round(total, 6),
             "instrumented_stages_wall_time_seconds": round(instrumented, 6),
             "stages": stages,
         }
+        if self.track != "daily":
+            out["track"] = self.track
+            out["metadata"] = _json_clean(self.metadata)
+        return out
+
+
+def _json_clean(value: Any) -> Any:
+    if isinstance(value, dict):
+        return {str(k): _json_clean(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_json_clean(v) for v in value]
+    if isinstance(value, (np.bool_,)):
+        return bool(value)
+    if isinstance(value, (np.integer,)):
+        return int(value)
+    if isinstance(value, (np.floating, float)):
+        f = float(value)
+        return f if math.isfinite(f) else None
+    if value is None or isinstance(value, (str, int, bool)):
+        return value
+    if hasattr(value, "isoformat"):
+        return value.isoformat()
+    return str(value)
 
 
 def _clean_number(value: Any) -> int | float | None:
@@ -444,15 +491,44 @@ def record_stage(
     profiler.end(measurement)
 
 
+def _load_existing_profile(path: Path) -> dict[str, Any] | None:
+    try:
+        if not path.exists():
+            return None
+        loaded = json.loads(path.read_text(encoding="utf-8"))
+        return loaded if isinstance(loaded, dict) else None
+    except Exception:
+        return None
+
+
 def write_pipeline_profile(
     profiler: PipelineProfiler,
     *,
     cfg: dict[str, Any] | None = None,
     path: str | Path | None = None,
 ) -> Path:
+    """Write a profile JSON, preserving the other track section when present.
+
+    Daily writers keep any existing ``intraday`` section; an intraday
+    profiler writes its measured section under ``intraday`` while preserving
+    the daily stages already in the file. If no daily profile exists yet, a
+    not-yet-measured daily skeleton is included so readers get stable keys.
+    """
     out_path = resolve_profile_path(cfg, path)
     out_path.parent.mkdir(parents=True, exist_ok=True)
-    data = profiler.to_dict(path=out_path)
+    existing = _load_existing_profile(out_path)
+    section = profiler.to_dict(path=out_path)
+    if profiler.track != "daily":
+        base = existing if existing is not None else PipelineProfiler(
+            trace_python=False
+        ).to_dict(path=out_path)
+        base = dict(base)
+        base["intraday"] = section
+        data = base
+    else:
+        data = dict(section)
+        if existing is not None and isinstance(existing.get("intraday"), dict):
+            data["intraday"] = existing["intraday"]
     text = json.dumps(data, indent=2, allow_nan=False) + "\n"
     out_path.write_text(text, encoding="utf-8")
     return out_path
@@ -460,6 +536,7 @@ def write_pipeline_profile(
 
 __all__ = [
     "DEFAULT_PROFILE_RELATIVE_PATH",
+    "INTRADAY_STAGES",
     "PROFILE_DISCLAIMER",
     "PROFILE_MEASUREMENT",
     "STAGES",

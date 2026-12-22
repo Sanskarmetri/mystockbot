@@ -262,5 +262,404 @@
         }
       }
     }
+  },
+  "intraday": {
+    "schema_version": 1,
+    "generated_at": "2026-12-22T07:33:26.870612+00:00",
+    "generated_at_utc": "2026-12-22T07:33:46.110837+00:00",
+    "profile_path": "reports/pipeline_profile.json",
+    "disclaimer": "Engineering observability only: wall-clock timings and memory vary by machine, load and allocator; these are pipeline diagnostics, not market results or investment advice.",
+    "measurement": {
+      "wall_clock": "time.perf_counter around instrumented stage calls; stages are kept non-overlapping (walk-forward = split construction, training = fold model fits, evaluation = metrics/baselines/gate).",
+      "row_counts": "Aggregated across calls in the stage: rows_in/rows_out plus semantic row_counts keys (symbols, bars, folds, fits, periods, tests).",
+      "memory": "process max RSS and RSS increment from resource.getrusage (bytes on macOS, KiB on Linux) for every stage; plus tracemalloc Python allocation current/peak/increment on lightweight stages. Heavy tree-model training folds are measured by process RSS only (Python tracing is paused there to avoid large timing overhead). Values are MB."
+    },
+    "environment": {
+      "python": "3.14.7",
+      "platform": "macOS-27.3-arm64-arm-64bit-Mach-O",
+      "numpy": "2.5.4",
+      "pandas": "3.0.6",
+      "sklearn": "1.10.0",
+      "cpu_count": 10
+    },
+    "stage_order": [
+      "fetch",
+      "feature_build",
+      "walk_forward",
+      "training",
+      "evaluation"
+    ],
+    "total_wall_time_seconds": 19.227351,
+    "instrumented_stages_wall_time_seconds": 19.216281,
+    "stages": {
+      "fetch": {
+        "status": "measured",
+        "calls": 6,
+        "wall_time_seconds": 15.260815,
+        "rows_in": 10,
+        "rows_out": 29520,
+        "row_counts": {
+          "attempts": 5,
+          "bars_rows": 14760,
+          "partitions_written": 15,
+          "rows_fetched": 14760,
+          "rows_saved": 14760,
+          "symbols": 5,
+          "symbols_failed": 0,
+          "symbols_ok": 5,
+          "symbols_requested": 5
+        },
+        "memory": {
+          "tracemalloc_peak_mb": 9.1701,
+          "tracemalloc_increment_mb": 9.1701,
+          "tracemalloc_current_mb": 4.6136,
+          "process_max_rss_mb": 248.9062,
+          "process_max_rss_increment_mb": 27.6406
+        },
+        "operations": {
+          "provider_fetch_5m_and_parquet_store": {
+            "calls": 1,
+            "wall_time_seconds": 15.142943,
+            "rows_in": 5,
+            "rows_out": 14760,
+            "row_counts": {
+              "attempts": 5,
+              "partitions_written": 15,
+              "rows_fetched": 14760,
+              "rows_saved": 14760,
+              "symbols_failed": 0,
+              "symbols_ok": 5,
+              "symbols_requested": 5
+            }
+          },
+          "parquet_load": {
+            "calls": 5,
+            "wall_time_seconds": 0.117873,
+            "rows_in": 5,
+            "rows_out": 14760,
+            "row_counts": {
+              "bars_rows": 14760,
+              "symbols": 5
+            }
+          }
+        }
+      },
+      "feature_build": {
+        "status": "measured",
+        "calls": 5,
+        "wall_time_seconds": 1.363929,
+        "rows_in": 14760,
+        "rows_out": 10676,
+        "row_counts": {
+          "bars_rows": 14760,
+          "feature_rows": 10676,
+          "sessions": 205,
+          "symbols": 5
+        },
+        "memory": {
+          "tracemalloc_peak_mb": 2.4289,
+          "tracemalloc_increment_mb": 2.4289,
+          "tracemalloc_current_mb": 0.5343,
+          "process_max_rss_mb": 248.9062,
+          "process_max_rss_increment_mb": 1.6406
+        },
+        "operations": {
+          "feature_build_5m:RELIANCE": {
+            "calls": 1,
+            "wall_time_seconds": 0.279497,
+            "rows_in": 2955,
+            "rows_out": 2138,
+            "row_counts": {
+              "bars_rows": 2955,
+              "feature_rows": 2138,
+              "sessions": 41,
+              "symbols": 1
+            }
+          },
+          "feature_build_5m:HDFCBANK": {
+            "calls": 1,
+            "wall_time_seconds": 0.271178,
+            "rows_in": 2954,
+            "rows_out": 2137,
+            "row_counts": {
+              "bars_rows": 2954,
+              "feature_rows": 2137,
+              "sessions": 41,
+              "symbols": 1
+            }
+          },
+          "feature_build_5m:INFY": {
+            "calls": 1,
+            "wall_time_seconds": 0.271097,
+            "rows_in": 2953,
+            "rows_out": 2136,
+            "row_counts": {
+              "bars_rows": 2953,
+              "feature_rows": 2136,
+              "sessions": 41,
+              "symbols": 1
+            }
+          },
+          "feature_build_5m:TCS": {
+            "calls": 1,
+            "wall_time_seconds": 0.270633,
+            "rows_in": 2951,
+            "rows_out": 2134,
+            "row_counts": {
+              "bars_rows": 2951,
+              "feature_rows": 2134,
+              "sessions": 41,
+              "symbols": 1
+            }
+          },
+          "feature_build_5m:TITAN": {
+            "calls": 1,
+            "wall_time_seconds": 0.271524,
+            "rows_in": 2947,
+            "rows_out": 2131,
+            "row_counts": {
+              "bars_rows": 2947,
+              "feature_rows": 2131,
+              "sessions": 41,
+              "symbols": 1
+            }
+          }
+        }
+      },
+      "walk_forward": {
+        "status": "measured",
+        "calls": 5,
+        "wall_time_seconds": 9.6e-05,
+        "rows_in": 10676,
+        "rows_out": 5646,
+        "row_counts": {
+          "folds": 15,
+          "symbols": 5,
+          "test_rows": 5646,
+          "train_rows": 22500
+        },
+        "memory": {
+          "tracemalloc_peak_mb": 0.0019,
+          "tracemalloc_increment_mb": 0.0019,
+          "tracemalloc_current_mb": 0.0015,
+          "process_max_rss_mb": 248.9062,
+          "process_max_rss_increment_mb": 0.0
+        },
+        "operations": {
+          "walk_forward_5m:RELIANCE": {
+            "calls": 1,
+            "wall_time_seconds": 2.1e-05,
+            "rows_in": 2138,
+            "rows_out": 1132,
+            "row_counts": {
+              "folds": 3,
+              "symbols": 1,
+              "test_rows": 1132,
+              "train_rows": 4500
+            }
+          },
+          "walk_forward_5m:HDFCBANK": {
+            "calls": 1,
+            "wall_time_seconds": 2.3e-05,
+            "rows_in": 2137,
+            "rows_out": 1131,
+            "row_counts": {
+              "folds": 3,
+              "symbols": 1,
+              "test_rows": 1131,
+              "train_rows": 4500
+            }
+          },
+          "walk_forward_5m:INFY": {
+            "calls": 1,
+            "wall_time_seconds": 1.7e-05,
+            "rows_in": 2136,
+            "rows_out": 1130,
+            "row_counts": {
+              "folds": 3,
+              "symbols": 1,
+              "test_rows": 1130,
+              "train_rows": 4500
+            }
+          },
+          "walk_forward_5m:TCS": {
+            "calls": 1,
+            "wall_time_seconds": 1.8e-05,
+            "rows_in": 2134,
+            "rows_out": 1128,
+            "row_counts": {
+              "folds": 3,
+              "symbols": 1,
+              "test_rows": 1128,
+              "train_rows": 4500
+            }
+          },
+          "walk_forward_5m:TITAN": {
+            "calls": 1,
+            "wall_time_seconds": 1.8e-05,
+            "rows_in": 2131,
+            "rows_out": 1125,
+            "row_counts": {
+              "folds": 3,
+              "symbols": 1,
+              "test_rows": 1125,
+              "train_rows": 4500
+            }
+          }
+        }
+      },
+      "training": {
+        "status": "measured",
+        "calls": 45,
+        "wall_time_seconds": 2.372041,
+        "rows_in": 67500,
+        "rows_out": 16938,
+        "row_counts": {
+          "model_fits": 45,
+          "test_rows": 16938,
+          "train_rows": 67500
+        },
+        "memory": {
+          "tracemalloc_peak_mb": 0.0,
+          "tracemalloc_increment_mb": 0.0,
+          "tracemalloc_current_mb": 0.0,
+          "process_max_rss_mb": 248.9062,
+          "process_max_rss_increment_mb": 1.2344
+        },
+        "operations": {
+          "fold_fit:logistic_regression": {
+            "calls": 15,
+            "wall_time_seconds": 0.027518,
+            "rows_in": 22500,
+            "rows_out": 5646,
+            "row_counts": {
+              "model_fits": 15,
+              "test_rows": 5646,
+              "train_rows": 22500
+            }
+          },
+          "fold_fit:random_forest": {
+            "calls": 15,
+            "wall_time_seconds": 1.768307,
+            "rows_in": 22500,
+            "rows_out": 5646,
+            "row_counts": {
+              "model_fits": 15,
+              "test_rows": 5646,
+              "train_rows": 22500
+            }
+          },
+          "fold_fit:gradient_boosting": {
+            "calls": 15,
+            "wall_time_seconds": 0.576216,
+            "rows_in": 22500,
+            "rows_out": 5646,
+            "row_counts": {
+              "model_fits": 15,
+              "test_rows": 5646,
+              "train_rows": 22500
+            }
+          }
+        }
+      },
+      "evaluation": {
+        "status": "measured",
+        "calls": 26,
+        "wall_time_seconds": 0.2194,
+        "rows_in": 17901,
+        "rows_out": 4736,
+        "row_counts": {
+          "baseline_evaluations": 10,
+          "folds_evaluated": 15,
+          "models_evaluated": 15,
+          "multiple_testing_tests": 15,
+          "oos_rows": 16938,
+          "rebalance_periods": 3772
+        },
+        "memory": {
+          "tracemalloc_peak_mb": 0.0967,
+          "tracemalloc_increment_mb": 0.0967,
+          "tracemalloc_current_mb": 0.077,
+          "process_max_rss_mb": 248.9062,
+          "process_max_rss_increment_mb": 0.0156
+        },
+        "operations": {
+          "model_metrics:logistic_regression": {
+            "calls": 5,
+            "wall_time_seconds": 0.022782,
+            "rows_in": 5646,
+            "rows_out": 943,
+            "row_counts": {
+              "models_evaluated": 5,
+              "oos_rows": 5646,
+              "rebalance_periods": 943
+            }
+          },
+          "model_metrics:random_forest": {
+            "calls": 5,
+            "wall_time_seconds": 0.021505,
+            "rows_in": 5646,
+            "rows_out": 943,
+            "row_counts": {
+              "models_evaluated": 5,
+              "oos_rows": 5646,
+              "rebalance_periods": 943
+            }
+          },
+          "model_metrics:gradient_boosting": {
+            "calls": 5,
+            "wall_time_seconds": 0.021284,
+            "rows_in": 5646,
+            "rows_out": 943,
+            "row_counts": {
+              "models_evaluated": 5,
+              "oos_rows": 5646,
+              "rebalance_periods": 943
+            }
+          },
+          "baselines": {
+            "calls": 5,
+            "wall_time_seconds": 0.034536,
+            "rows_in": 943,
+            "rows_out": 943,
+            "row_counts": {
+              "baseline_evaluations": 10,
+              "rebalance_periods": 943
+            }
+          },
+          "fold_robustness": {
+            "calls": 5,
+            "wall_time_seconds": 0.119191,
+            "rows_in": 15,
+            "rows_out": 949,
+            "row_counts": {
+              "folds_evaluated": 15
+            }
+          },
+          "multiple_testing_and_summary": {
+            "calls": 1,
+            "wall_time_seconds": 0.000102,
+            "rows_in": 5,
+            "rows_out": 15,
+            "row_counts": {
+              "multiple_testing_tests": 15
+            }
+          }
+        }
+      }
+    },
+    "track": "intraday_5m",
+    "metadata": {
+      "frequency": "5m",
+      "lookback_days": 60,
+      "symbols_requested": 5,
+      "evaluated_symbols": 5,
+      "insufficient_or_error_symbols": [],
+      "target_horizon_bars": 6,
+      "effective_gap_bars": 6,
+      "combinations_tested": 15,
+      "target_horizon_definition": "bars (same-session next-N-bars return)",
+      "note": "Additive 5m research track; daily profile stages remain in this file."
+    }
   }
 }

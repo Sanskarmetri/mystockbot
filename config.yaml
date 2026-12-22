@@ -133,6 +133,28 @@ ml:
   explainability_path: "reports/ml_explainability.json"      # feature importances + example predictions
   leakage_demo_path: "reports/leakage_demo.json"             # delib. leaky WHAT-NOT-TO-DO demo results
   scale_benchmark_path: "reports/scale_benchmark.json"       # Python/pandas/NumPy synthetic timing results
+  # Additive 5-minute intraday research track (`python -m src.ml.intraday_pipeline`).
+  # Research only; no orders, no live trading, no SQLite schema changes.
+  intraday:
+    frequency: "5m"
+    lookback_days: 60            # provider-verified max for 5m; 61d returned HTTP 422 on 2026-12-22
+    max_symbols: 5               # first five watchlist symbols
+    parquet_dir: "data/intraday" # gitignored; partitioned frequency=5m/symbol=.../month=.../*.parquet
+    report_path: "reports/ml_intraday_report.json"
+    target_horizon_bars: 6       # next 6 x 5m bars = 30 minutes, same session only
+    min_train_bars: 1000         # expanding walk-forward minimum train rows per symbol
+    test_bars: 500               # OOS test rows per fold
+    gap_bars: 6                  # purge gap; effective gap = max(gap_bars, target_horizon_bars)
+    fetch:
+      spacing_seconds: 3.0       # delay between provider requests (also minimum retry wait)
+      max_attempts: 3            # initial + 2 retries
+      backoff_seconds: 2.0       # retry wait = max(spacing_seconds, backoff_seconds * 2**(retry-1))
+    costs:                       # explicit configurable research assumptions; confirm before other use
+      trade_notional_inr: 100000.0
+      brokerage_flat_per_order_inr: 20.0  # per leg (entry and exit)
+      brokerage_pct_per_order: 0.0
+      stt_sell_pct: 0.025        # % of sell turnover only (intraday equity assumption)
+      slippage_bps_per_side: 5.0 # bps per side, adverse on entry and exit
   models:
     - "logistic_regression"
     - "random_forest"

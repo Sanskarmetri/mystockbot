@@ -4,6 +4,7 @@ venv/
 *.pyc
 .pytest_cache/
 data/*.db
+data/intraday/
 data/*.db-journal
 logs/*.log
 .env

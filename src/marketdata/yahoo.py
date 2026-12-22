@@ -1,24 +1,33 @@
 """Yahoo Finance chart-API provider (research-only, read-only).
 
-Endpoint: https://query1.finance.yahoo.com/v8/finance/chart/<TICKER>?interval=1d&range=<R>
+Endpoints:
+- Daily: ``?interval=1d&range=<R>``
+- 5-minute: ``?interval=5m&period1=<epoch>&period2=<epoch>`` (verified
+  provider limit: the requested window must be within the last 60 days;
+  a 61-day request returns HTTP 422). The implementation leaves a 1-hour
+  clock/boundary margin so the exact 60-day edge does not flake on latency.
+
 No API key. Returns JSON with epoch timestamps + OHLCV arrays.
 
 LIMITATIONS (must stay in sync with README):
 - Unofficial endpoint: no SLA, rate limits (HTTP 429) are common when
   polling; personal research use only, no redistribution. Verify Yahoo's
   terms before any other use.
-- Delayed EOD data for most NSE/BSE equities — NOT exchange real time.
-- Daily bars only in this integration; timestamps are exchange instants
-  (Asia/Kolkata sessions) stored as UTC.
-- Prices are RAW (unadjusted for splits/dividends); corporate actions can
-  create artificial gaps. No adjustment logic in this phase.
+- Delayed data — NOT exchange real time.
+- 5-minute responses can include a partial/off-grid final quote and
+  pre/post bars. This provider keeps only completed, 5-minute-aligned bars
+  inside regular session hours (09:15 <= bar start < 15:30 IST).
+- Timestamps are exchange instants (Asia/Kolkata sessions) stored as UTC.
+- Prices are RAW (no split/dividend adjustment is applied); corporate
+  actions can create artificial gaps.
 - Symbol mapping: NSE SYMBOL -> SYMBOL.NS, BSE SYMBOL -> SYMBOL.BO.
 - Coverage is best-effort; delisted/unknown symbols return chart errors.
 """
 from __future__ import annotations
 
 import json
-from datetime import datetime, timezone
+import math
+from datetime import datetime, time, timedelta, timezone
 from typing import Any
 
 import requests
@@ -26,10 +35,19 @@ import requests
 from src.validation import PriceBar
 from src.marketdata import http as http_err
 from src.marketdata.base import ProviderResult
+from src.marketdata.trading_calendar import IST
 
 SOURCE_NAME = "yahoo"
 BASE_URL = "https://query1.finance.yahoo.com/v8/finance/chart/"
-SUPPORTED_FREQUENCIES = ("1d",)
+SUPPORTED_FREQUENCIES = ("1d", "5m")
+INTRADAY_FREQUENCY = "5m"
+FIVE_MINUTE_BAR_SECONDS = 300
+FIVE_MINUTE_MAX_LOOKBACK_DAYS = 60
+# Yahoo rejects a 60-day request once request latency moves its start even a
+# second outside the window, so stay slightly inside the verified boundary.
+FIVE_MINUTE_BOUNDARY_GUARD_SECONDS = 3600
+SESSION_OPEN_IST = time(9, 15)
+SESSION_CLOSE_IST = time(15, 30)
 
 
 def to_yahoo_symbol(symbol: str, exchange: str = "NSE") -> tuple[str, list[str]]:
@@ -76,8 +94,14 @@ class YahooProvider:
         exchange: str = "NSE",
         frequency: str = "1d",
         lookback_days: int = 90,
+        *,
+        now: datetime | None = None,
     ) -> ProviderResult:
-        result = ProviderResult(source=self.name)
+        ref = now or datetime.now(timezone.utc)
+        if ref.tzinfo is None:
+            ref = ref.replace(tzinfo=timezone.utc)
+        ref = ref.astimezone(timezone.utc)
+        result = ProviderResult(source=self.name, retrieved_at=ref)
         sym = symbol.strip().upper()
         if not sym:
             result.errors.append("symbol required")
@@ -93,10 +117,40 @@ class YahooProvider:
 
         ticker, map_warnings = to_yahoo_symbol(sym, exchange)
         result.warnings.extend(map_warnings)
+        if frequency == INTRADAY_FREQUENCY:
+            try:
+                days = int(lookback_days)
+            except (TypeError, ValueError):
+                result.errors.append("5m lookback_days must be an integer in 1..60")
+                return result
+            if isinstance(lookback_days, bool) or days < 1 or days > FIVE_MINUTE_MAX_LOOKBACK_DAYS:
+                result.errors.append(
+                    "5m history supports lookback_days in 1.."
+                    f"{FIVE_MINUTE_MAX_LOOKBACK_DAYS} for {self.name} "
+                    f"(verified provider limit; requested {lookback_days!r})"
+                )
+                return result
+            now_epoch = int(ref.timestamp())
+            start_epoch = (
+                now_epoch - days * 86400 + FIVE_MINUTE_BOUNDARY_GUARD_SECONDS
+            )
+            if start_epoch >= now_epoch:
+                result.errors.append("5m lookback window is empty")
+                return result
+            params: dict[str, Any] = {
+                "interval": INTRADAY_FREQUENCY,
+                "period1": start_epoch,
+                "period2": now_epoch + 300,
+            }
+        else:
+            params = {
+                "interval": "1d",
+                "range": range_for_lookback(lookback_days),
+            }
         try:
             resp = requests.get(
                 self.base_url + ticker,
-                params={"interval": "1d", "range": range_for_lookback(lookback_days)},
+                params=params,
                 timeout=self.timeout,
                 headers={"User-Agent": "MyStockBot-research/0.2"},
             )
@@ -171,6 +225,10 @@ class YahooProvider:
         if n == 0:
             res.errors.append(http_err.empty_error(self.name, symbol))
             return res
+        ref = res.retrieved_at
+        if ref.tzinfo is None:
+            ref = ref.replace(tzinfo=timezone.utc)
+        ref = ref.astimezone(timezone.utc)
 
         for i in range(n):
             try:
@@ -183,10 +241,29 @@ class YahooProvider:
                 if ts_raw is None or o is None or h is None or lo is None or c is None or v is None:
                     res.warnings.append(f"bar {i}: missing value(s); skipped")
                     continue
+                stamp = float(ts_raw)
+                ts = datetime.fromtimestamp(stamp, tz=timezone.utc)
+                if frequency == INTRADAY_FREQUENCY:
+                    if not math.isfinite(stamp) or (stamp % FIVE_MINUTE_BAR_SECONDS) != 0:
+                        res.warnings.append(
+                            f"bar {i}: off 5m grid ({ts.isoformat()}); skipped"
+                        )
+                        continue
+                    ts_ist = ts.astimezone(IST)
+                    if not (SESSION_OPEN_IST <= ts_ist.time() < SESSION_CLOSE_IST):
+                        res.warnings.append(
+                            f"bar {i}: outside regular session ({ts.isoformat()}); skipped"
+                        )
+                        continue
+                    if ts + timedelta(seconds=FIVE_MINUTE_BAR_SECONDS) > ref:
+                        res.warnings.append(
+                            f"bar {i}: incomplete/forming 5m bar ({ts.isoformat()}); skipped"
+                        )
+                        continue
                 bar = PriceBar(
                     symbol=symbol.strip().upper(),
                     exchange=exchange,  # type: ignore[arg-type]
-                    timestamp=datetime.fromtimestamp(float(ts_raw), tz=timezone.utc),
+                    timestamp=ts,
                     open=float(o), high=float(h), low=float(lo), close=float(c),
                     volume=int(float(v)),
                     source=self.name, frequency=frequency,
@@ -211,6 +288,10 @@ __all__ = [
     "YahooProvider",
     "SOURCE_NAME",
     "BASE_URL",
+    "SUPPORTED_FREQUENCIES",
+    "INTRADAY_FREQUENCY",
+    "FIVE_MINUTE_MAX_LOOKBACK_DAYS",
+    "FIVE_MINUTE_BOUNDARY_GUARD_SECONDS",
     "to_yahoo_symbol",
     "range_for_lookback",
 ]

@@ -38,6 +38,10 @@ python -m src.ml.pipeline --fetch    # ~5y daily bars, 3 s spacing, retries
 python -m src.ml.pipeline --report   # walk-forward + corrections + auto-freeze
 python -m src.ml.pipeline --report --no-freeze                  # report only
 python -m src.ml.pipeline --freeze --frozen-on YYYY-MM-DD       # explicit freeze
+
+# Additive 5-minute intraday research track (research only; Parquet under gitignored data/intraday)
+python -m src.ml.intraday_pipeline --fetch --report   # longest verified 60-day window, 5 watchlist symbols
+python -m src.ml.intraday_pipeline --report           # evaluate stored 5m Parquet + update profile/report
 ```
 
 `--report` auto-saves the frozen model artifact (`reports/ml_frozen_models.joblib`)
@@ -1026,97 +1030,174 @@ trading code; stored SQLite bars and fetched data stay gitignored):
     `src/lib/howItWorks.test.tsx`, `src/lib/nav.test.ts` and
     `src/routes.test.tsx`.
 
-## Intraday readiness design (design only — no intraday data fetched)
+## 5-minute intraday research track (additive, research only)
 
-**Status: proposal only.** No intraday fetch path, schema, Parquet write,
-scheduler, UI or broker integration has been added; no 1m/5m data has been
-fetched or committed. All provider-specific numbers below must be checked
-against current provider documentation/terms before any implementation.
+**Status: implemented research/analysis track.** The first five watchlist
+symbols are fetched at `5m` through the existing provider interface, stored as
+Parquet under gitignored `data/intraday/`, and evaluated by
+`src/ml/intraday_*.py`. This is additive: the existing daily pipeline, SQLite
+schema, frozen models, routes, API contracts and strategy/paper code are
+unchanged, and no broker/live-trading code exists. All numbers below are actual
+local research output from `reports/ml_intraday_report.json` and
+`reports/pipeline_profile.json`; they are historical diagnostics, not forecasts.
 
-### Storage design (1m/5m Parquet, partitioned by symbol/month)
+Commands:
 
-Proposed path layout (columnar Parquet, one dataset per frequency/exchange):
-
-```text
-data/intraday/parquet/frequency={1m|5m}/exchange={NSE|BSE}/symbol={SYMBOL}/year={YYYY}/month={MM}/part-*.parquet
+```bash
+source .venv/bin/activate
+python -m src.ml.intraday_pipeline --fetch --report   # 3 s request spacing, retries; fetch + evaluate + profile
+python -m src.ml.intraday_pipeline --report           # evaluate stored 5m Parquet only
 ```
 
-- Partition by frequency, exchange, symbol and month (year/month nested under
-  symbol); query only the symbols/months needed for one walk-forward window.
-- Required columns: `timestamp_utc` (bar open or bar close with a named
-  convention), `session_date_ist`, `symbol`, `exchange`, `frequency`,
-  `open`, `high`, `low`, `close`, `volume`, `source`, `ingested_at`,
-  `is_final`/provisional flag if the provider emits forming bars.
-- Bars are UTC/IST-consistent, session-boundary aware (09:15–15:30 IST for NSE
-  equities; holidays/weekends absent), deduplicated by
-  `(exchange, symbol, frequency, timestamp_utc)` with atomic partition writes
-  and upsert/rewrite rules that never overwrite older final bars with partial
-  ones. The existing daily SQLite schema remains unchanged for the current app.
-- Resampling 1m → 5m must align to session open (not naive clock bins across
-  overnight gaps), drop incomplete final buckets unless explicitly marked, and
-  warm up indicators with prior sessions within the same session/day logic.
-- Plan for corporate actions/splits and retention (raw 1m is much larger than
-  daily/5m); record adjustment policy/tests before trusting continuity.
+### Storage, fetch and provider limits
 
-### Provider limits — all values `"verify"`
+- **Storage:** Parquet only (no SQLite `market_bars` writes), partitioned as
+  `data/intraday/frequency=5m/symbol=<SYMBOL>/month=YYYY-MM/part-00000.parquet`.
+  Columns: `symbol`, `exchange`, `frequency`, `timestamp_utc`, `session_date_ist`,
+  `month`, `open`, `high`, `low`, `close`, `volume`, `source`. Writes are atomic
+  (`os.replace` after a temp file) and upsert/dedupe by
+  `(symbol, exchange, timestamp_utc)` keeping the newest row. Off-grid,
+  out-of-session, incomplete/forming, missing-value or malformed bars are
+  rejected/skipped with warnings; gaps are never filled or fabricated.
+  `pyarrow` is declared in `requirements.txt`; `data/intraday/` is gitignored.
+- **Fetch:** first five watchlist symbols (RELIANCE, HDFCBANK, INFY, TCS,
+  TITAN), `frequency="5m"`, `lookback_days=60`, 3.0 s request spacing, 3 attempts
+  with 2 s backoff (`ml.intraday.fetch`). A failed symbol is isolated; the loop
+  continues. No orders or broker calls occur.
+- **Verified provider limits (queried `2026-12-22`, Yahoo chart API
+  `https://query1.finance.yahoo.com/v8/finance/chart/RELIANCE.NS`):**
 
-No provider limit is asserted here; these fields are deliberately marked
-`"verify"` and must be measured/confirmed before coding any ingestion:
-
-| Question / provider | Value | Status |
+| Item | Observed/verified result | Implementation / status |
 |---|---|---|
-| Existing provider: max 1m lookback depth | `"verify"` | `"verify"` |
-| Existing provider: max 5m lookback depth | `"verify"` | `"verify"` |
-| Existing provider: rate limits / request cap / throttling | `"verify"` | `"verify"` |
-| Existing provider: pre/post-market, auction, partial-bar behavior | `"verify"` | `"verify"` |
-| Existing provider: split/dividend adjustment and timestamp convention | `"verify"` | `"verify"` |
-| Alternative provider: coverage, auth, terms, redistribution | `"verify"` | `"verify"` |
-| NSE/BSE official feeds: licensing, latency, entitlement, costs | `"verify"` | `"verify"` |
+| Yahoo `5m` max lookback | Within the last 60 days accepted (59-day and inside-boundary explicit `period1`/`period2` HTTP 200); 61-day explicit request HTTP 422: `"The requested range must be within the last 60 days."`; `range=3mo` HTTP 422 with the same message. Warning: response metadata `validRanges` lists larger ranges (e.g. `3mo`), but actual `5m` requests reject them. Exact 60-day boundary can fail once latency moves `period1` outside the window, so the provider uses a 1-hour boundary margin. | `ml.intraday.lookback_days: 60`; `YahooProvider` rejects `5m` requests outside `1..60` before any network call and requests `period1 = now - days*86400 + 3600`, `period2 = now + 300`. |
+| Yahoo `1m` lookback | `range=7d` HTTP 200; an 8-day/`1mo` request HTTP 422: `"Only 8 days worth of 1m granularity data are allowed to be fetched per request."` | Not fetched in this track; 1m is not implemented. |
+| Rate limits / throttling | No numeric quota was published in the response or observed as HTTP 429 during these queries; 429 is classified explicitly by the provider. Request spacing is 3 s with retries/backoff. | No hard request cap is claimed beyond spacing/retries; treat as unofficial, no-SLA endpoint for personal research only. |
+| Pre/post-market, partial/forming bars | `5m` raw responses include regular session timestamps (observed start `03:45 UTC` = 09:15 IST, close `10:00 UTC` = 15:30 IST), can include an off-grid final quote (e.g. `07:22:48Z`) and a forming last bar, and can omit individual bars. | Provider keeps only timestamps on the 300 s grid, with `09:15 <= start < 15:30` IST, and with bar end `<= retrieved_at`; it emits skip warnings. Storage repeats validation. No gap filling. |
+| Timestamp / adjustment convention | Epoch seconds are UTC bar-start instants; IST session date is derived from them. Prices are passed through without split/dividend adjustment; no corporate-action adjustment is applied. | `timestamp_utc` + `session_date_ist` columns; raw-price limitation remains documented. |
+| Alternative provider: coverage, auth, terms, redistribution | Not evaluated in this task. | Not used; requires separate terms/compliance decision. |
+| NSE/BSE official feeds: licensing, latency, entitlement, costs | Not evaluated in this task. | Not used; no entitlement or official feed integrated. |
 
-Before implementation: verify limits empirically on a tiny sample outside this
-repo's pipeline, record terms-of-service compliance, estimate API/storage costs,
-and decide whether the research universe must shrink to a liquid subset.
+- **Actual fetch run (`2026-12-22`):** all 5 symbols succeeded on the first
+  attempt with 3 s spacing: 14,760 completed bars total (RELIANCE 2,955;
+  HDFCBANK 2,954; INFY 2,953; TCS 2,951; TITAN 2,947), 41 sessions per symbol,
+  spanning `2026-10-23T08:30Z` to `2026-12-22T07:25Z`, written to 15 Parquet
+  partitions (`2026-10`/`11`/`12`). The first session is partial (16–17 bars)
+  because of the 60-day boundary and 1-hour guard, and the current last session
+  is partial (45 bars through `07:25Z`, fetched ~13:02 IST). Between those,
+  sessions hold 73–75 of 75 bars (e.g. RELIANCE: 11×75, 24×74, 4×73); provider
+  skip warnings record 33–41 null/missing-value bars per symbol, one forming
+  final 5m bar, and one off-grid final quote per symbol (`07:33:22Z`). Gaps are
+  never filled. Feature rows after warm-up and target truncation: 10,676 total.
 
-### Cost and evaluation changes for intraday
+### Features, target, validation and cost model
 
-- Daily `0.2%` round-trip default is **not** assumed appropriate for intraday;
-  model explicit spread/slippage, brokerage/statutory charges (STT, exchange
-  fees, SEBI, stamp duty, GST — current rates `"verify"`), and both entry/exit
-  sides. Expect far higher turnover and cost drag per unit edge; report cost
-  sensitivity and net return after costs on every trade/period, with no fills
-  assumed at the signal bar close unless latency is documented.
-- Signals/features at bar close must execute no earlier than the next bar open
-  (or apply a documented execution delay); avoid using the current forming bar's
-  final high/low/close. Include overnight/session gap risk and liquidity/tick
-  constraints; test sparse/illiquid minutes and no data gap filling.
-- Track intraday turnover, holding time, trade counts, capacity/lot sizing and
-  slippage distribution alongside accuracy/return; accuracy on overlapping
-  intraday horizons is not independent evidence.
+- **Trailing-only 5m features (same IST session only):** `ret_1`, `ret_2`,
+  `ret_3`, `ret_6`, `ret_12` (close-to-close over 1/2/3/6/12 bars),
+  `rsi_14` (Wilder, reset each session), `vwap_dist` (close vs session-anchored
+  cumulative typical-price VWAP), `volatility_6` (rolling std of 1-bar returns
+  over 6 bars), `minutes_since_open`, `time_of_day_sin`, `time_of_day_cos`.
+  All rolling windows are computed inside each session group; warm-up rows are
+  NaN and dropped by the feature frame. Nothing spans an overnight, weekend or
+  holiday gap.
+- **Target:** same-session close-to-close return over the **next 6 bars
+  (30 minutes)**; binary `label = 1` if that forward return is `> 0`, else 0.
+  The last 6 bars of each session have no target and are dropped, never filled.
+- **Validation:** reuses `expanding_walk_forward_splits` from
+  `src/ml/validation.py` with `min_train_bars=1000`, `test_bars=500` and purge
+  gap `max(gap_bars=6, target_horizon_bars=6) = 6` feature rows, so the last
+  training row's 6-bar target resolves strictly before the first test row.
+  Reuses `fit_predict`, `classification_metrics`, `non_overlapping_accuracy`
+  (exact binomial p-value on non-overlapping horizon-spaced OOS periods),
+  `summarize_walk_forward_windows`, and the family-wide BH correction
+  (`alpha=0.05`) in `src/ml/hardening.py`. Baselines are `always_long` (pays the
+  same costs every period) and `cash` (0%, no costs); a symbol passes raw only
+  if its best model beats both baselines after costs, and corrected only if it
+  also survives BH across all 15 symbol × model tests.
+- **Explicit per-trade cost model (`ml.intraday.costs`, analysis-only):**
+  configured fixed notional ₹1,00,000 per active long trade; brokerage ₹20
+  flat per order plus 0% percentage per order on both entry and exit; STT
+  0.025% applied to the sell/exit turnover only; slippage 5 bps per side
+  applied adversely to both entry and exit notional. Turnover = entry + exit
+  notional; net trade return = gross return − total cost / entry notional;
+  cash periods cost zero. Default round-trip cost at ~0% gross is ~₹165
+  (0.165% of entry), dominated by 10 bps total slippage. These defaults are
+  explicit configurable research assumptions, not a claim about any broker's
+  current tariff or statutory schedule; confirm before any other use. Cost drag
+  is reported as gross compounded return % − net compounded return %, alongside
+  `turnover_inr`, `turnover_per_period_inr`, brokerage, STT, slippage, active
+  trade count, win rate and drawdown.
 
-### Walk-forward and validation changes for intraday
+### Actual intraday results (`reports/ml_intraday_report.json`)
 
-- Split by chronological **sessions/bars**, never by shuffled rows. Purge gap
-  must be at least the label horizon in bars/minutes plus execution delay
-  (e.g. a 30-minute label needs at least 30 minutes of purge; overnight gaps
-  need explicit treatment), and expanding folds must warm up indicators from
-  prior sessions without leaking test-session bars.
-- Evaluation must use non-overlapping horizon-spaced periods within sessions
-  and across session closes, and avoid treating overlapping intraday labels as
-  independent trials. Handle session boundaries, holidays (2026 NSE dates are
-  configured; optional 2027 dates are not invented), early closes and timezone
-  conversions explicitly. The multiple-testing family grows by
-  symbols × models × frequencies × horizons × sessions; pre-register tests or
-  apply BH/Bonferroni across the whole family. Freeze models with an explicit
-  cutoff timestamp and evaluate only strictly later final bars.
-- Intraday readiness remains a design document until provider limits are
-  verified and a separate, reviewed data/validation project is approved; no
-  intraday fetch has been executed here.
+All 5 symbols evaluated (3 folds each; 15 folds total; 15 tests). Every model
+had positive gross return on average but lost after costs; **0 symbols passed
+the raw baseline+cost gate and 0 passed after BH correction**:
+
+| Model | Mean OOS accuracy | Mean gross return % | Mean net return % | Mean cost drag (pp) | Total active trades (5 symbols) | Total turnover (₹) |
+|---|---:|---:|---:|---:|---:|---:|
+| `logistic_regression` | 0.526062 | +0.952633 | −15.461363 | 16.413996 | 540 | 108,004,553.64 |
+| `random_forest` | 0.516638 | −0.188650 | −17.008795 | 16.820145 | 560 | 111,998,943.83 |
+| `gradient_boosting` | 0.515073 | −0.255683 | −15.429235 | 15.173552 | 500 | 99,998,702.74 |
+
+`always_long` baseline net returns ranged from −31.106516% to −22.288028%
+(cost drag 25.240989–28.285313 pp, ~188–189 trades per symbol); `cash` was 0%.
+Best-model net returns per symbol were all negative (RELIANCE gradient boosting
+−18.101883%, HDFCBANK gradient boosting −18.495090%, INFY random forest
+−14.732223%, TCS logistic regression −6.084923%, TITAN gradient boosting
+−14.567444%). One combination had nominal p < 0.05 (TITAN logistic regression
+p = 0.046596) but its adjusted p = 0.698934 and it still lost after costs; the
+BH family had 15 tests.
+
+### Intraday vs daily results and cost drag
+
+The two runs are not head-to-head alpha estimates: daily uses 50 evaluated
+symbols (51 requested, TATAMOTORS insufficient), 10-trading-day labels, a 10-row
+purge gap and a flat 0.2% simulated trade cost; intraday uses the 5-symbol
+watchlist, 6-bar (30-minute) same-session labels, a 6-row purge gap and the
+explicit brokerage/STT/slippage model. Both nevertheless show the same research
+conclusion — no ML edge survives costs and family-wide correction:
+
+| Track | Evaluated symbols / tests | Raw passing / corrected passing | Model mean return: gross → net | Model mean cost drag |
+|---|---:|---:|---|---:|
+| Daily (`reports/ml_model_comparison.json`) | 50 / 150 | 6 symbols raw / **0 corrected** (6 withheld) | Logistic +47.35→+33.39%; RF +43.90→+29.98%; GB +43.54→+30.54% (below daily baselines) | ~13.0–14.0 pp |
+| 5m intraday (`reports/ml_intraday_report.json`) | 5 / 15 | 0 raw / **0 corrected** | Logistic +0.95→−15.46%; RF −0.19→−17.01%; GB −0.26→−15.43% | ~15.2–16.8 pp |
+
+For 30-minute horizons the ~0.165% round-trip cost model is roughly the size of
+the gross edge (500–560 active trades across five symbols, ₹10.0–11.2 crore
+turnover), so cost drag (~15–17 pp) overwhelms gross returns and turns them
+deeply negative; even always-long has ~25–28 pp drag. Daily default cost drag
+(~13–14 pp) is smaller in percentage points, but daily returns still fail the
+existing baseline/BH gate. Higher intraday turnover and shorter per-trade edges
+make cost drag the first-order constraint; do not interpret these historical
+numbers as a tradable edge, and no orders were placed.
+
+### Profile extension (`reports/pipeline_profile.json`)
+
+The intraday run writes an additive top-level `intraday` section containing the
+same five measured stages, row counts, per-operation timings and memory
+statistics as the daily profile; daily top-level stages and the frozen
+artifacts remain intact (a later daily profile write preserves the intraday
+section). Actual profiled run (`--fetch --report`, 2026-12-22): total wall time
+**19.227351 s**, instrumented stages **19.216281 s** (`fetch` includes provider
+fetch + Parquet store and stored-bar load):
+
+| Stage | Calls | Wall time | Rows in → out | Row counts |
+|---|---:|---:|---:|---|
+| `fetch` | 6 | 15.260815 s | 10 → 29,520 | `symbols=5`, `attempts=5`, `rows_fetched=14,760`, `rows_saved=14,760`, `partitions_written=15`, `bars_rows=14,760` |
+| `feature_build` | 5 | 1.363929 s | 14,760 → 10,676 | `symbols=5`, `sessions=205`, `feature_rows=10,676` |
+| `walk_forward` | 5 | 0.000096 s | 10,676 → 5,646 | `symbols=5`, `folds=15`, `train_rows=22,500`, `test_rows=5,646` |
+| `training` | 45 | 2.372041 s | 67,500 → 16,938 | `model_fits=45`, `train_rows=67,500`, `test_rows=16,938` |
+| `evaluation` | 26 | 0.219400 s | 17,901 → 4,736 | `models_evaluated=15`, `baseline_evaluations=10`, `folds_evaluated=15`, `multiple_testing_tests=15`, `oos_rows=16,938`, `rebalance_periods=3,772` |
+
+The intraday profile also records metadata (`frequency=5m`, requested/evaluated
+symbols, target horizon, effective gap, family test count) and measured memory
+per stage; exact machine timings remain engineering diagnostics.
 
 ## Tests
 
 ```bash
 source .venv/bin/activate
-pytest -q          # 218 tests currently pass
+pytest -q          # 226 tests currently pass
 python -m py_compile app.py src/*.py src/marketdata/*.py src/analysis/*.py src/strategy/*.py src/api/*.py src/paper/*.py src/ml/*.py tests/*.py
 ```
 
@@ -1129,6 +1210,14 @@ metrics, freeze cutoff training invariance + strict post-freeze evaluation
 unavailable/awaiting status, and TATAMOTORS verified-successor diagnostics
 without substitution. Existing `tests/test_ml_pipeline.py` (16 tests) remains
 intact.
+
+New additive intraday tests (`tests/test_ml_intraday.py`, 8 tests, offline
+deterministic fixtures + mocked HTTP): Yahoo 5m 60-day limit/request params and
+completed/aligned regular-session filtering, Parquet partition round-trip and
+atomic dedupe upsert, session-boundary feature/target leakage, trailing-only
+features, target-horizon purge gap, per-trade brokerage/STT/slippage cost model
++ turnover/cost drag, fetch 3s spacing/retry/isolation, BH correction gate and
+additive profile preservation.
 
 New observability/education tests (`tests/test_ml_education.py`, 11 tests,
 offline deterministic fixtures): pipeline profiler fetch-stage instrumentation
