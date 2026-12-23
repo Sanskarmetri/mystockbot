@@ -95,7 +95,7 @@ export function Settings() {
           <div className="grid grid-cols-2 gap-6 md:grid-cols-3 xl:grid-cols-5">
             <div>
               <p className="eyebrow">Mode</p>
-              <p className={`mt-1.5 text-lg font-semibold ${demo ? 'text-fuchsia-300' : 'text-mist-100'}`}>
+              <p className={`mt-1.5 text-lg font-semibold ${demo ? 'text-lavender-700' : 'text-mist-100'}`}>
                 {demo ? 'DEMO' : 'REAL'}
               </p>
               <p className="mt-1 text-xs text-mist-500">
@@ -137,7 +137,7 @@ export function Settings() {
         {cfg.data ? (
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 xl:grid-cols-8">
             {Object.entries(analysisCfg).map(([k, v]) => (
-              <div key={k} className="border-l border-white/[0.08] pl-3">
+              <div key={k} className="border-l border-mist-500/30 pl-3">
                 <p className="text-[11px] uppercase tracking-wider text-mist-600">{k.replace(/_/g, ' ')}</p>
                 <p className="figure mt-1 text-lg font-semibold text-mist-100">{String(v)}</p>
               </div>

@@ -28,6 +28,7 @@ import {
 import { Icon } from '../components/icons';
 import { ChartLegend } from '../components/charts';
 import { LearningChat, LearningVibeCheck } from '../components/LearningAssistant';
+import { CHART_COLORS } from '../lib/chartPalette';
 
 export const LEARNING_DISCLAIMER =
   'Educational analysis, not investment advice. Past performance does not predict future results.';
@@ -143,7 +144,7 @@ function BarRow({
         <span className="text-mist-300">{label}</span>
         <span className="tabular-nums font-medium text-mist-100">{display}</span>
       </div>
-      <div className="mt-1.5 h-2.5 w-full overflow-hidden rounded-full bg-white/[0.06] neu-track">
+      <div className="mt-1.5 h-2.5 w-full overflow-hidden rounded-full bg-ink-800/70 neu-track">
         <div className={`h-full rounded-full ${colors[tone]}`} style={{ width: `${width}%` }} />
       </div>
     </div>
@@ -260,7 +261,7 @@ function LeakageSection({ section }: { section: LearningLeakageDemo }) {
                     <p className={`figure mt-4 text-3xl font-semibold ${honest ? 'text-profit-300' : 'text-loss-300'}`}>
                       {fmtPct(acc)}
                     </p>
-                    <div className="mt-2 h-2.5 w-full overflow-hidden rounded-full bg-white/[0.06] neu-track">
+                    <div className="mt-2 h-2.5 w-full overflow-hidden rounded-full bg-ink-800/70 neu-track">
                       <div
                         className={`h-full rounded-full ${honest ? 'bg-profit-400' : 'bg-loss-400'}`}
                         style={{ width: `${width}%` }}
@@ -357,7 +358,7 @@ function IntradaySection({ section }: { section: LearningIntraday }) {
                         tone={netTone}
                       />
                     </div>
-                    <div className="mt-4 flex flex-wrap items-baseline justify-between gap-2 border-t border-white/[0.06] pt-3 text-xs">
+                    <div className="mt-4 flex flex-wrap items-baseline justify-between gap-2 border-t border-mist-500/25 pt-3 text-xs">
                       <span className="text-mist-500">Cost drag</span>
                       <span className="tabular-nums font-semibold text-caution-200">
                         {fmtSignedPp(drag)}
@@ -426,7 +427,7 @@ function TimeSection({ section }: { section: LearningProfile }) {
                             {fmtSeconds(value)}
                           </span>
                         </div>
-                        <div className="mt-1.5 h-2.5 w-full overflow-hidden rounded-full bg-white/[0.06] neu-track">
+                        <div className="mt-1.5 h-2.5 w-full overflow-hidden rounded-full bg-ink-800/70 neu-track">
                           <div
                             className={`h-full rounded-full ${stage.key === 'training' ? 'bg-iris-400' : 'bg-pulse-400/75'}`}
                             style={{ width: `${width}%` }}
@@ -491,9 +492,9 @@ function ScaleSection({ section }: { section: LearningScaleBenchmark }) {
     numpy_vectorized: 'bg-profit-400',
   };
   const legendColors: Record<string, string> = {
-    python_loop: '#fbbf24',
-    pandas_vectorized: '#38bdf8',
-    numpy_vectorized: '#10b981',
+    python_loop: CHART_COLORS.sunflower,
+    pandas_vectorized: CHART_COLORS.teal,
+    numpy_vectorized: CHART_COLORS.positive,
   };
   return (
     <div data-testid="section-scale-benchmark">
@@ -519,7 +520,7 @@ function ScaleSection({ section }: { section: LearningScaleBenchmark }) {
                 <ChartLegend
                   items={methodKeys.map((method) => ({
                     label: SCALE_METHOD_LABELS[method] || method,
-                    color: legendColors[method] || '#a78bfa',
+                    color: legendColors[method] || CHART_COLORS.leaf,
                   }))}
                 />
               </div>
@@ -541,7 +542,7 @@ function ScaleSection({ section }: { section: LearningScaleBenchmark }) {
                               </span>
                               <span className="tabular-nums text-mist-200">{fmtSeconds(timing)}</span>
                             </div>
-                            <div className="mt-1 h-2 w-full overflow-hidden rounded-full bg-white/[0.06] neu-track">
+                            <div className="mt-1 h-2 w-full overflow-hidden rounded-full bg-ink-800/70 neu-track">
                               <div
                                 className={`h-full rounded-full ${colors[method] || 'bg-iris-400'}`}
                                 style={{ width: `${logWidth(timing)}%` }}
@@ -575,7 +576,7 @@ function ScaleSection({ section }: { section: LearningScaleBenchmark }) {
 function PaperTrackSummary({ title, track }: { title: string; track?: LearningFrozenPaperTrack | null }) {
   if (!track) return null;
   return (
-    <div className="rounded-xl border border-white/[0.08] bg-white/[0.02] p-4">
+    <div className="rounded-xl border border-mist-500/30 bg-ink-850/60 p-4">
       <p className="eyebrow">{title}</p>
       <p className="mt-1 text-sm font-semibold text-mist-100">{track.label || title}</p>
       <p className={`figure mt-2 text-2xl font-semibold ${(track.return_pct ?? 0) >= 0 ? 'text-profit-300' : 'text-loss-300'}`}>
@@ -627,7 +628,7 @@ function FrozenSection({ section }: { section: LearningFrozenForward }) {
                   <TableWrap>
                     <table className="w-full min-w-[640px] border-collapse text-left text-sm">
                       <thead>
-                        <tr className="border-b border-white/[0.07] text-[11px] uppercase tracking-wider text-mist-500">
+                        <tr className="border-b border-mist-500/30 text-[11px] uppercase tracking-wider text-mist-500">
                           <th className="px-3 py-2 font-medium">Symbol</th>
                           <th className="px-3 py-2 font-medium">Model</th>
                           <th className="px-3 py-2 text-right font-medium">Predictions</th>
@@ -637,7 +638,7 @@ function FrozenSection({ section }: { section: LearningFrozenForward }) {
                       </thead>
                       <tbody>
                         {evaluated.map((row) => (
-                          <tr key={row.symbol} className="border-b border-white/[0.04] last:border-0">
+                          <tr key={row.symbol} className="border-b border-mist-500/15 last:border-0">
                             <td className="px-3 py-2.5 font-medium text-mist-100">{row.symbol}</td>
                             <td className="px-3 py-2.5 text-mist-300">{row.model ?? '—'}</td>
                             <td className="px-3 py-2.5 text-right tabular-nums text-mist-300">{row.predictions ?? 0}</td>
@@ -811,7 +812,7 @@ export function LearningDashboardBody({ payload }: { payload: LearningSummaryRes
   return (
     <div className="flex flex-col gap-7" data-testid="learning-dashboard-body">
       {payload.demo && (
-        <div className="genz-demo-banner rounded-xl border border-fuchsia-400/35 bg-fuchsia-500/[0.08] px-4 py-3 text-sm text-fuchsia-100" role="note">
+        <div className="genz-demo-banner rounded-xl border border-lavender-400/50 bg-lavender-200/55 px-4 py-3 text-sm text-lavender-700" role="note">
           <span className="font-bold tracking-wide">DEMO MODE</span> — every value below is a flagged synthetic fixture, not real analysis or market results.
         </div>
       )}

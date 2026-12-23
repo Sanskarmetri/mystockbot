@@ -69,7 +69,7 @@ function MultipleTestingPanel({ gate }: { gate: MLMultipleTestingGate }) {
         </p>
       </div>
       <div className="mt-3 grid gap-3 sm:grid-cols-2">
-        <div className="rounded-lg border border-white/[0.07] bg-white/[0.02] p-3">
+        <div className="rounded-lg border border-mist-500/30 bg-ink-850/60 p-3">
           <p className="text-[11px] font-medium uppercase tracking-wider text-mist-500">
             Raw gate
           </p>
@@ -81,7 +81,7 @@ function MultipleTestingPanel({ gate }: { gate: MLMultipleTestingGate }) {
             {' · '}gate: <span className="font-medium text-mist-200">{gateLabel(rawPass)}</span>
           </p>
         </div>
-        <div className="rounded-lg border border-white/[0.07] bg-white/[0.02] p-3">
+        <div className="rounded-lg border border-mist-500/30 bg-ink-850/60 p-3">
           <p className="text-[11px] font-medium uppercase tracking-wider text-mist-500">
             Corrected gate
           </p>
@@ -115,7 +115,7 @@ function WindowRobustnessPanel({ robustness }: { robustness: MLWindowRobustness 
       </div>
       <div className="mt-3 grid gap-2 sm:grid-cols-3">
         {baselines.map(([key, stat]) => (
-          <div key={key} className="rounded-lg border border-white/[0.07] bg-white/[0.02] p-3">
+          <div key={key} className="rounded-lg border border-mist-500/30 bg-ink-850/60 p-3">
             <p className="text-[11px] uppercase tracking-wider text-mist-500">
               {BASELINE_LABELS[key] ?? key}
             </p>
@@ -223,7 +223,7 @@ export function MLReportBody({ view }: { view: MLViewResponse }) {
           <TableWrap>
             <table className="w-full min-w-[860px] border-collapse text-left text-sm">
               <thead>
-                <tr className="border-b border-white/[0.07] text-[11px] uppercase tracking-wider text-mist-500">
+                <tr className="border-b border-mist-500/30 text-[11px] uppercase tracking-wider text-mist-500">
                   <th className="px-3 py-2.5 font-medium">Strategy / model</th>
                   <th className="px-3 py-2.5 text-right font-medium">Net return (after costs)</th>
                   <th className="px-3 py-2.5 text-right font-medium">OOS accuracy</th>
@@ -244,7 +244,7 @@ export function MLReportBody({ view }: { view: MLViewResponse }) {
                 ].map((row) => (
                   <tr
                     key={row.key}
-                    className={`border-b border-white/[0.04] align-top last:border-0 ${
+                    className={`border-b border-mist-500/15 align-top last:border-0 ${
                       row.isBest ? 'bg-iris-500/[0.06]' : ''
                     }`}
                   >

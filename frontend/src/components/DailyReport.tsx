@@ -17,7 +17,7 @@ function RuleBreakdown({ entry }: { entry: DailyReportEntry }) {
       <summary className="cursor-pointer whitespace-nowrap text-xs font-medium text-iris-300">
         Rule breakdown
       </summary>
-      <div className="mt-2 min-w-[250px] max-w-[360px] rounded-[10px] border border-white/[0.07] bg-ink-900/60 p-3">
+      <div className="mt-2 min-w-[250px] max-w-[360px] rounded-[10px] border border-mist-500/30 bg-ink-900/60 p-3">
         <p className="text-[11px] font-medium uppercase tracking-wide text-mist-500">
           Passed rules ({entry.conditions_passed.length})
         </p>
@@ -134,7 +134,7 @@ export function DailyReportBody({ report }: { report: DailyReportResponse }) {
         <TableWrap>
           <table className="w-full min-w-[1080px] border-collapse text-left text-sm">
             <thead>
-              <tr className="border-b border-white/[0.07] text-[11px] uppercase tracking-wider text-mist-500">
+              <tr className="border-b border-mist-500/30 text-[11px] uppercase tracking-wider text-mist-500">
                 <th className="px-3 py-2.5 font-medium">Rank</th>
                 <th className="px-3 py-2.5 font-medium">Symbol / signal</th>
                 <th className="px-3 py-2.5 font-medium">Rules passed</th>
@@ -150,7 +150,7 @@ export function DailyReportBody({ report }: { report: DailyReportResponse }) {
               {report.ranked.map((entry) => (
                 <tr
                   key={entryKey(entry)}
-                  className="border-b border-white/[0.04] align-top last:border-0"
+                  className="border-b border-mist-500/15 align-top last:border-0"
                 >
                   <td className="px-3 py-3 text-sm font-semibold tabular-nums text-mist-100">
                     #{entry.rank}
@@ -173,7 +173,7 @@ export function DailyReportBody({ report }: { report: DailyReportResponse }) {
                     <p className="figure text-sm font-semibold text-mist-100">
                       {entry.rules_passed}/{entry.rules_total}
                     </p>
-                    <div className="mt-1.5 h-1.5 w-24 overflow-hidden rounded-full bg-white/[0.06]">
+                    <div className="mt-1.5 h-1.5 w-24 overflow-hidden rounded-full bg-ink-800/70">
                       <div
                         className="h-full rounded-full bg-iris-400"
                         style={{ width: `${ruleCompletionPct(entry)}%` }}
@@ -239,7 +239,7 @@ export function DailyReportBody({ report }: { report: DailyReportResponse }) {
                     Provisional — skipped
                   </span>
                 ) : (
-                  <span className="rounded-full border border-white/10 px-1.5 py-0.5 text-[10px] font-medium text-mist-300">
+                  <span className="rounded-full border border-mist-500/50 px-1.5 py-0.5 text-[10px] font-medium text-mist-300">
                     No stored data
                   </span>
                 )}{' '}

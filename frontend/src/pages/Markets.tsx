@@ -14,6 +14,7 @@ import {
 } from '../components/ui';
 import { FreshBadge } from '../components/badges';
 import { ChartLegend, MacdChart, PriceChart, RsiChart, VolumeChart } from '../components/charts';
+import { CHART_COLORS } from '../lib/chartPalette';
 import { InstrumentSelect } from '../components/InstrumentSelect';
 
 const RANGES = [
@@ -38,7 +39,7 @@ function IndicatorPanel({
 }) {
   return (
     <details className="disclosure panel overflow-hidden" open={defaultOpen}>
-      <summary className="flex items-center justify-between gap-3 px-5 py-4 transition-colors hover:bg-white/[0.02]">
+      <summary className="flex items-center justify-between gap-3 px-5 py-4 transition-colors hover:bg-ink-850/60">
         <span className="flex items-baseline gap-3">
           <span className="text-sm font-semibold text-mist-100">{title}</span>
           <span className="hidden text-xs text-mist-500 sm:inline">{hint}</span>
@@ -56,7 +57,7 @@ function IndicatorPanel({
           </span>
         </span>
       </summary>
-      <div className="border-t border-white/[0.06] px-3 pb-4 pt-3">{children}</div>
+      <div className="border-t border-mist-500/25 px-3 pb-4 pt-3">{children}</div>
     </details>
   );
 }
@@ -174,8 +175,8 @@ export function Markets() {
                   aria-pressed={limit === r.limit}
                   className={`rounded-lg px-3.5 py-1.5 text-sm transition-all duration-150 ${
                     limit === r.limit
-                      ? 'bg-iris-500/20 font-medium text-mist-100 shadow-[inset_0_0_0_1px_rgba(139,92,246,0.4)]'
-                      : 'text-mist-500 hover:bg-white/[0.05] hover:text-mist-100'
+                      ? 'bg-iris-500 font-medium text-ink-900 hover:bg-iris-300'
+                      : 'text-mist-500 hover:bg-ink-800/60 hover:text-mist-100'
                   }`}
                 >
                   {r.label}
@@ -210,8 +211,8 @@ export function Markets() {
                   </div>
                   <ChartLegend
                     items={[
-                      { label: 'SMA20', color: '#a78bfa' },
-                      { label: 'SMA50', color: '#38bdf8' },
+                      { label: 'SMA20', color: CHART_COLORS.leaf },
+                      { label: 'SMA50', color: CHART_COLORS.teal },
                     ]}
                   />
                 </div>
@@ -237,7 +238,7 @@ export function Markets() {
                 <IndicatorPanel
                   title="RSI 14"
                   hint="Wilder smoothing · 70/30 reference bands"
-                  legend={[{ label: 'RSI', color: '#c084fc' }]}
+                  legend={[{ label: 'RSI', color: CHART_COLORS.lavender }]}
                   defaultOpen
                 >
                   <RsiChart timestamps={data.timestamps} values={data.rsi} />
@@ -250,8 +251,8 @@ export function Markets() {
                   title="MACD 12 · 26 · 9"
                   hint="Momentum line, signal, histogram"
                   legend={[
-                    { label: 'MACD', color: '#38bdf8' },
-                    { label: 'Signal', color: '#f472b6' },
+                    { label: 'MACD', color: CHART_COLORS.teal },
+                    { label: 'Signal', color: CHART_COLORS.terracotta },
                   ]}
                   defaultOpen
                 >
@@ -269,7 +270,7 @@ export function Markets() {
                 <IndicatorPanel
                   title="Volume"
                   hint="Daily volume vs prior 20-bar average"
-                  legend={[{ label: 'Prior 20-bar avg', color: '#fbbf24' }]}
+                  legend={[{ label: 'Prior 20-bar avg', color: CHART_COLORS.sunflower }]}
                 >
                   <VolumeChart
                     timestamps={data.timestamps}

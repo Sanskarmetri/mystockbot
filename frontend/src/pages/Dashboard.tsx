@@ -18,13 +18,14 @@ import {
 } from '../components/ui';
 import { FreshBadge, SignalBadge } from '../components/badges';
 import { ChartLegend, PriceChart } from '../components/charts';
+import { CHART_COLORS } from '../lib/chartPalette';
 import { DailyReportSection } from '../components/DailyReport';
 import { InstrumentSelect } from '../components/InstrumentSelect';
 
 function StatusChip({ label, value, tone = 'neutral' }: { label: string; value: string; tone?: 'neutral' | 'good' | 'warn' }) {
   const dot = tone === 'good' ? 'bg-profit-400' : tone === 'warn' ? 'bg-caution-300' : 'bg-iris-400';
   return (
-    <span className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.03] px-3 py-1.5 text-xs text-mist-300">
+    <span className="inline-flex items-center gap-2 rounded-full border border-mist-500/50 bg-ink-850/80 px-3 py-1.5 text-xs text-mist-300">
       <span className={`inline-block h-1.5 w-1.5 rounded-full ${dot}`} aria-hidden />
       <span className="text-mist-500">{label}</span>
       <span className="font-medium text-mist-100">{value}</span>
@@ -219,8 +220,8 @@ export function Dashboard() {
                         <div className="mt-3">
                           <ChartLegend
                             items={[
-                              { label: 'SMA20', color: '#a78bfa' },
-                              { label: 'SMA50', color: '#38bdf8' },
+                              { label: 'SMA20', color: CHART_COLORS.leaf },
+                              { label: 'SMA50', color: CHART_COLORS.teal },
                             ]}
                           />
                         </div>
@@ -258,7 +259,7 @@ export function Dashboard() {
                       <span className="figure text-xs text-mist-500">{signal.data.rule_count}</span>
                     </div>
                     <p className="mt-3 text-sm leading-relaxed text-mist-300">{signal.data.reason}</p>
-                    <details className="disclosure mt-3 border-t border-white/[0.07] pt-3">
+                    <details className="disclosure mt-3 border-t border-mist-500/30 pt-3">
                       <summary className="flex items-center gap-1.5 text-xs font-medium text-iris-300">
                         <span className="chev inline-block">
                           <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
@@ -267,7 +268,7 @@ export function Dashboard() {
                         </span>
                         Full rule-by-rule explanation
                       </summary>
-                      <pre className="mt-2 max-h-56 overflow-auto whitespace-pre-wrap rounded-lg bg-black/30 p-3 text-[11px] leading-relaxed text-mist-300">
+                      <pre className="mt-2 max-h-56 overflow-auto whitespace-pre-wrap rounded-lg bg-ink-850/90 p-3 text-[11px] leading-relaxed text-mist-300">
                         {signal.data.explanation}
                       </pre>
                     </details>
@@ -340,7 +341,7 @@ export function Dashboard() {
                       {items.slice(0, 8).map((i) => (
                         <tr
                           key={`${i.symbol}|${i.exchange}`}
-                          className="border-t border-white/[0.05] transition-colors hover:bg-white/[0.02]"
+                          className="border-t border-mist-500/20 transition-colors hover:bg-ink-850/60"
                         >
                           <td className="px-3 py-2.5">
                             <span className="font-medium text-mist-100">{i.symbol}</span>
@@ -388,8 +389,8 @@ export function Dashboard() {
                       <Metric label="Volume ratio" value={fmtNum(analysis.data.volume_ratio)} sub="vs prior average" />
                     </div>
                     <div className="mt-4 flex flex-wrap gap-3 text-xs text-mist-500">
-                      <span className="rounded-md bg-white/[0.04] px-2 py-1">Trend: {analysis.data.trend}</span>
-                      <span className="rounded-md bg-white/[0.04] px-2 py-1">Momentum: {analysis.data.momentum}</span>
+                      <span className="rounded-md bg-ink-850 px-2 py-1">Trend: {analysis.data.trend}</span>
+                      <span className="rounded-md bg-ink-850 px-2 py-1">Momentum: {analysis.data.momentum}</span>
                     </div>
                     {analysis.data.stale && (
                       <p className="mt-3 text-xs text-caution-200">Data is stale — indicators reflect the last stored bar only.</p>
@@ -419,7 +420,7 @@ export function Dashboard() {
                 {history.data && history.data.signals.length > 0 && (
                   <ul className="flex flex-col gap-3">
                     {history.data.signals.map((s) => (
-                      <li key={s.id} className="flex items-center justify-between gap-3 border-b border-white/[0.05] pb-3 last:border-0">
+                      <li key={s.id} className="flex items-center justify-between gap-3 border-b border-mist-500/20 pb-3 last:border-0">
                         <div className="min-w-0">
                           <p className="truncate text-sm font-medium text-mist-100">{s.instrument}</p>
                           <p className="text-xs text-mist-600">{shortDate(s.analysis_timestamp)}</p>

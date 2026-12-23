@@ -15,3 +15,6 @@ frontend/dist/
 *.tsbuildinfo
 *.bak
 tsbuildinfo
+
+# Visual verification screenshots (generated locally)
+reports/ui/

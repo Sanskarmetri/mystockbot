@@ -33,7 +33,7 @@ export function TopBar() {
   };
 
   return (
-    <div className="sticky top-0 z-20 border-b border-white/[0.06] bg-ink-950/80 backdrop-blur-xl">
+    <div className="sticky top-0 z-20 border-b border-mist-500/30 bg-ink-950/90 shadow-[0_2px_14px_rgba(94,114,89,0.08)] backdrop-blur-xl">
       <div className="mx-auto flex max-w-[1400px] items-center gap-3 px-4 py-3 sm:px-6">
         <div className="min-w-0">
           <p className="eyebrow">{route.blurb}</p>
@@ -58,7 +58,7 @@ export function TopBar() {
             onChange={(e) => setQ(e.target.value)}
             placeholder="Search instruments…"
             aria-label="Search instruments"
-            className="w-full rounded-[10px] border border-white/10 bg-white/[0.03] py-2 pl-9 pr-3 text-sm text-mist-100 placeholder:text-mist-600 focus:border-iris-400/60"
+            className="w-full rounded-[10px] border border-mist-500/80 bg-ink-900 py-2 pl-9 pr-3 text-sm text-mist-100 placeholder:text-mist-600 focus:border-iris-500"
           />
           {suggestions.length > 0 && (
             <ul className="panel absolute mt-2 w-full overflow-hidden p-1">
@@ -67,7 +67,7 @@ export function TopBar() {
                   <button
                     type="button"
                     onClick={() => go(i.symbol, i.exchange)}
-                    className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-sm text-mist-100 transition hover:bg-white/[0.06]"
+                    className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-sm text-mist-100 transition hover:bg-ink-800/70"
                   >
                     <span className="font-medium">{i.symbol}</span>
                     <span className="text-xs text-mist-500">{i.exchange}</span>
@@ -79,10 +79,10 @@ export function TopBar() {
         </form>
 
         <span
-          className="hidden items-center gap-1.5 rounded-full border border-white/10 px-2.5 py-1 text-xs text-mist-500 md:inline-flex"
+          className="hidden items-center gap-1.5 rounded-full border border-mist-500/50 px-2.5 py-1 text-xs text-mist-500 md:inline-flex"
           title={isDemo() ? 'Demo fixtures' : `Data provider: ${status.data?.provider ?? '…'}`}
         >
-          <span className={`inline-block h-1.5 w-1.5 rounded-full ${isDemo() ? 'bg-fuchsia-400' : status.data ? 'bg-profit-400' : 'bg-mist-600'}`} aria-hidden />
+          <span className={`inline-block h-1.5 w-1.5 rounded-full ${isDemo() ? 'bg-lavender-600' : status.data ? 'bg-profit-400' : 'bg-mist-600'}`} aria-hidden />
           {isDemo() ? 'DEMO' : status.data?.provider || '…'}
         </span>
 
@@ -90,7 +90,7 @@ export function TopBar() {
           onClick={refreshAll}
           aria-label="Refresh all data"
           title="Refresh all data"
-          className="rounded-[10px] border border-white/10 p-2 text-mist-500 transition hover:border-white/20 hover:text-mist-100 active:scale-95"
+          className="rounded-[10px] border border-mist-500/70 p-2 text-mist-500 transition hover:border-mist-500 hover:bg-ink-800/60 hover:text-mist-100 active:scale-95"
         >
           <Icon.refresh />
         </button>

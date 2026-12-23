@@ -30,10 +30,10 @@ export function freshnessTone(
 }
 
 export const SIGNAL_META: Record<Signal, { label: string; classes: string }> = {
-  BUY: { label: 'BUY', classes: 'bg-emerald-500/15 text-emerald-300 border-emerald-400/30' },
-  SELL: { label: 'SELL', classes: 'bg-rose-500/15 text-rose-300 border-rose-400/30' },
-  HOLD: { label: 'HOLD', classes: 'bg-sky-500/15 text-sky-300 border-sky-400/30' },
-  'NO-TRADE': { label: 'NO-TRADE', classes: 'bg-slate-500/15 text-slate-300 border-slate-400/30' },
+  BUY: { label: 'BUY', classes: 'bg-profit-400/15 text-profit-300 border-profit-400/40' },
+  SELL: { label: 'SELL', classes: 'bg-loss-400/15 text-loss-300 border-loss-400/40' },
+  HOLD: { label: 'HOLD', classes: 'bg-pulse-400/15 text-pulse-300 border-pulse-400/40' },
+  'NO-TRADE': { label: 'NO-TRADE', classes: 'bg-mist-500/15 text-mist-500 border-mist-500/40' },
 };
 
 export function shortDate(iso: string | null | undefined): string {

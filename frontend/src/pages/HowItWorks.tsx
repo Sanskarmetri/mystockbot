@@ -103,7 +103,7 @@ function ProfileView({ profile }: { profile: HowItWorksResponse['pipeline_profil
       <TableWrap>
         <table className="w-full min-w-[860px] border-collapse text-left text-sm" data-testid="pipeline-profile-table">
           <thead>
-            <tr className="border-b border-white/[0.07] text-[11px] uppercase tracking-wider text-mist-500">
+            <tr className="border-b border-mist-500/30 text-[11px] uppercase tracking-wider text-mist-500">
               <th className="px-4 py-2.5 font-medium">Stage</th>
               <th className="px-4 py-2.5 font-medium">Status / calls</th>
               <th className="px-4 py-2.5 text-right font-medium">Wall time</th>
@@ -117,7 +117,7 @@ function ProfileView({ profile }: { profile: HowItWorksResponse['pipeline_profil
               const measured = stage.status === 'measured';
               const ops = Object.keys(stage.operations || {});
               return (
-                <tr key={key} className="border-b border-white/[0.04] align-top last:border-0">
+                <tr key={key} className="border-b border-mist-500/15 align-top last:border-0">
                   <td className="px-4 py-3 font-medium text-mist-100">{STAGE_LABELS[key] || key}</td>
                   <td className="px-4 py-3 text-xs text-mist-400">
                     <span
@@ -184,7 +184,7 @@ function ExampleCard({ example, symbol }: { example: ExplainabilityExample; symb
       <p className="mt-3 text-xs text-mist-500">{example.driving_features_basis}</p>
       <ul className="mt-2 space-y-1.5">
         {example.driving_features.map((f) => (
-          <li key={f.feature} className="rounded-lg border border-white/[0.05] bg-white/[0.015] px-2.5 py-1.5 text-xs">
+          <li key={f.feature} className="rounded-lg border border-mist-500/20 bg-ink-850/60 px-2.5 py-1.5 text-xs">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <span className="font-medium text-mist-100">{f.feature}</span>
               <span className="tabular-nums text-mist-300">
@@ -345,7 +345,7 @@ function LeakageView({ leakage }: { leakage: HowItWorksResponse['leakage_demo'] 
       <TableWrap>
         <table className="w-full min-w-[760px] border-collapse text-left text-sm">
           <thead>
-            <tr className="border-b border-white/[0.07] text-[11px] uppercase tracking-wider text-mist-500">
+            <tr className="border-b border-mist-500/30 text-[11px] uppercase tracking-wider text-mist-500">
               <th className="px-4 py-2.5 font-medium">Method</th>
               <th className="px-4 py-2.5 font-medium">Rule followed / broken</th>
               <th className="px-4 py-2.5 text-right font-medium">Accuracy</th>
@@ -357,7 +357,7 @@ function LeakageView({ leakage }: { leakage: HowItWorksResponse['leakage_demo'] 
               const row: LeakageDemoResult = results[key];
               const isHonest = key === 'honest_walk_forward';
               return (
-                <tr key={key} className="border-b border-white/[0.04] align-top last:border-0">
+                <tr key={key} className="border-b border-mist-500/15 align-top last:border-0">
                   <td className="px-4 py-3 font-medium text-mist-100">
                     {row.label || key}
                     {!isHonest && (
@@ -424,7 +424,7 @@ function BenchmarkView({ benchmark }: { benchmark: HowItWorksResponse['scale_ben
       <TableWrap>
         <table className="w-full min-w-[680px] border-collapse text-left text-sm">
           <thead>
-            <tr className="border-b border-white/[0.07] text-[11px] uppercase tracking-wider text-mist-500">
+            <tr className="border-b border-mist-500/30 text-[11px] uppercase tracking-wider text-mist-500">
               <th className="px-4 py-2.5 font-medium">Rows</th>
               {methodKeys.map((m) => (
                 <th key={m} className="px-4 py-2.5 text-right font-medium">{m}</th>
@@ -434,7 +434,7 @@ function BenchmarkView({ benchmark }: { benchmark: HowItWorksResponse['scale_ben
           </thead>
           <tbody>
             {rows.map((row) => (
-              <tr key={row.rows} className="border-b border-white/[0.04] last:border-0">
+              <tr key={row.rows} className="border-b border-mist-500/15 last:border-0">
                 <td className="px-4 py-3 tabular-nums font-medium text-mist-100">{fmtNum(row.rows, 0)}</td>
                 {methodKeys.map((m) => (
                   <td key={m} className="px-4 py-3 text-right tabular-nums text-mist-300">
@@ -469,7 +469,7 @@ export function HowItWorksBody({ payload }: { payload: HowItWorksResponse }) {
   return (
     <div className="flex flex-col gap-7">
       {payload.demo && (
-        <div className="rounded-xl border border-fuchsia-400/35 bg-fuchsia-500/[0.08] px-4 py-3 text-sm text-fuchsia-100" role="note">
+        <div className="rounded-xl border border-lavender-400/50 bg-lavender-200/55 px-4 py-3 text-sm text-lavender-700" role="note">
           <span className="font-bold tracking-wide">DEMO MODE</span> — every timing, feature value and accuracy below is a synthetic fixture, not real observed results.
         </div>
       )}

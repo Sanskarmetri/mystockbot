@@ -182,7 +182,7 @@ export function Watchlist() {
                       const ch = changes[key];
                       const sig = signals[key];
                       return (
-                        <tr key={key} className="border-t border-white/[0.05] transition-colors hover:bg-white/[0.02]">
+                        <tr key={key} className="border-t border-mist-500/20 transition-colors hover:bg-ink-850/60">
                           <td className="px-3 py-3">
                             <span className="font-medium text-mist-100">{i.symbol}</span>
                             <span className="ml-1.5 text-xs text-mist-600">{i.exchange}</span>

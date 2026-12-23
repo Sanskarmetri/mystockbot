@@ -16,7 +16,7 @@ function RuleTable({ rows, empty }: { rows: [string, unknown][]; empty?: string 
     <table className="w-full text-left text-sm">
       <tbody>
         {rows.map(([k, v], idx) => (
-          <tr key={k} className={idx === 0 ? '' : 'border-t border-white/[0.05]'}>
+          <tr key={k} className={idx === 0 ? '' : 'border-t border-mist-500/20'}>
             <td className="w-1/2 py-2.5 pr-4 font-medium capitalize text-mist-400">
               {k.replace(/_/g, ' ')}
             </td>

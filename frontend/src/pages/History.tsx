@@ -50,7 +50,7 @@ export function History() {
               </thead>
               <tbody>
                 {hist.data.signals.map((s) => (
-                  <tr key={s.id} className="border-t border-white/[0.05] transition-colors hover:bg-white/[0.02]">
+                  <tr key={s.id} className="border-t border-mist-500/20 transition-colors hover:bg-ink-850/60">
                     <td className="whitespace-nowrap px-4 py-3 text-[13px] text-mist-400">
                       {shortDate(s.analysis_timestamp)}
                       <span className="block text-[11px] text-mist-600">{s.analysis_timestamp.slice(11, 19)}</span>

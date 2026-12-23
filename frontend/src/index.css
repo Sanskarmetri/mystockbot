@@ -6,44 +6,63 @@
   --font-display: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto,
     "Helvetica Neue", Arial, sans-serif;
 
-  --color-ink-950: #05070d;
-  --color-ink-900: #0a0f1c;
-  --color-ink-850: #0e1526;
-  --color-ink-800: #131c31;
-  --color-ink-700: #1c2740;
+  /* Nature palette. Legacy scale names are kept so every existing component
+     picks up the theme: ink = warm surfaces, mist = forest text, iris = leaf /
+     forest green, pulse = sky teal, profit = leaf up, loss = terracotta down,
+     caution = sunflower. Values are tuned for WCAG AA on cream and sage. */
+  --color-ink-950: #f4f1e8;
+  --color-ink-900: #fbfaf4;
+  --color-ink-850: #eef3e8;
+  --color-ink-800: #e8efe3;
+  --color-ink-700: #dde8d5;
 
-  --color-mist-100: #eef2f9;
-  --color-mist-300: #c3cede;
-  --color-mist-500: #8b98b3;
-  --color-mist-600: #64708c;
+  --color-mist-100: #2f3e2e;
+  --color-mist-200: #374936;
+  --color-mist-300: #40533f;
+  --color-mist-400: #4a5d48;
+  --color-mist-500: #556752;
+  --color-mist-600: #586956;
 
-  --color-iris-300: #c4b5fd;
-  --color-iris-400: #a78bfa;
-  --color-iris-500: #8b5cf6;
+  --color-iris-200: #225a3a;
+  --color-iris-300: #2c6b47;
+  --color-iris-400: #4f8a5b;
+  --color-iris-500: #3e7350;
 
-  --color-pulse-300: #7dd3fc;
-  --color-pulse-400: #38bdf8;
+  --color-pulse-300: #266f69;
+  --color-pulse-400: #2f837c;
 
-  --color-profit-300: #6ee7b7;
-  --color-profit-400: #10b981;
-  --color-loss-300: #fda4af;
-  --color-loss-400: #f43f5e;
-  --color-caution-200: #fde68a;
-  --color-caution-300: #fbbf24;
+  --color-profit-300: #2a6e45;
+  --color-profit-400: #3f8a57;
+
+  --color-loss-200: #88371f;
+  --color-loss-300: #a4462a;
+  --color-loss-400: #b8593b;
+
+  --color-caution-200: #77560f;
+  --color-caution-300: #a87618;
+
+  --color-lavender-100: #eeeaf4;
+  --color-lavender-200: #dfd8ea;
+  --color-lavender-400: #85739f;
+  --color-lavender-600: #74628f;
+  --color-lavender-700: #5a4a76;
 }
 
 :root {
-  color-scheme: dark;
+  color-scheme: light;
 }
 
 html {
+  color: var(--color-mist-100);
+  background: var(--color-ink-950);
   -webkit-text-size-adjust: 100%;
 }
 
 body {
   background:
-    radial-gradient(1100px 480px at 12% -8%, rgba(139, 92, 246, 0.1), transparent 62%),
-    radial-gradient(900px 420px at 88% -6%, rgba(56, 189, 248, 0.08), transparent 60%),
+    radial-gradient(1100px 480px at 12% -8%, rgba(79, 138, 91, 0.16), transparent 62%),
+    radial-gradient(900px 420px at 88% -6%, rgba(95, 168, 160, 0.14), transparent 60%),
+    radial-gradient(760px 400px at 50% 108%, rgba(227, 176, 75, 0.1), transparent 64%),
     var(--color-ink-950);
   color: var(--color-mist-100);
   font-family: var(--font-sans);
@@ -58,13 +77,16 @@ body {
 
 /* ---- surfaces ---- */
 .panel {
-  background: linear-gradient(180deg, rgba(28, 39, 64, 0.55), rgba(14, 21, 38, 0.55));
-  border: 1px solid rgba(139, 152, 179, 0.14);
+  background: linear-gradient(180deg, rgba(251, 250, 244, 0.96), rgba(238, 243, 232, 0.92));
+  border: 1px solid rgba(94, 114, 89, 0.2);
   border-radius: 14px;
+  box-shadow:
+    0 1px 2px rgba(94, 114, 89, 0.08),
+    0 8px 22px rgba(94, 114, 89, 0.07);
 }
 
 .hairline-t {
-  border-top: 1px solid rgba(139, 152, 179, 0.12);
+  border-top: 1px solid rgba(94, 114, 89, 0.2);
 }
 
 .eyebrow {
@@ -103,7 +125,12 @@ body {
 
 .skeleton {
   border-radius: 8px;
-  background: linear-gradient(90deg, rgba(28, 39, 64, 0.6) 25%, rgba(60, 74, 105, 0.6) 50%, rgba(28, 39, 64, 0.6) 75%);
+  background: linear-gradient(
+    90deg,
+    rgba(221, 232, 213, 0.65) 25%,
+    rgba(238, 243, 232, 0.95) 50%,
+    rgba(221, 232, 213, 0.65) 75%
+  );
   background-size: 800px 100%;
   animation: msb-shimmer 1.4s ease-in-out infinite;
 }
@@ -123,13 +150,21 @@ body {
   transform: rotate(90deg);
 }
 
+/* Lightweight-charts injects its own attribution mark with a dark fill
+   variable; recolour it to the nature palette (no near-black/navy). */
+a#tv-attr-logo {
+  --fill: var(--color-mist-500) !important;
+  --stroke: var(--color-ink-900) !important;
+  opacity: 0.9;
+}
+
 /* ---- focus ---- */
 a:focus-visible,
 button:focus-visible,
 input:focus-visible,
 select:focus-visible,
 summary:focus-visible {
-  outline: 2px solid var(--color-iris-400);
+  outline: 2px solid var(--color-iris-500);
   outline-offset: 2px;
   border-radius: 6px;
 }
@@ -140,7 +175,7 @@ summary:focus-visible {
   height: 10px;
 }
 ::-webkit-scrollbar-thumb {
-  background: rgba(100, 116, 139, 0.45);
+  background: rgba(111, 132, 108, 0.55);
   border-radius: 8px;
   border: 2px solid transparent;
   background-clip: content-box;
@@ -166,151 +201,160 @@ summary:focus-visible {
 /* ============================================================
    Learning dashboard only: neumorphism + Gen-Z vibe
    Everything below is scoped under .learning-vibe so other pages
-   keep the existing terminal look and shared contracts.
+   keep the shared nature theme and layout contracts.
+   Soft neumorphic shadows use a green-grey dark/light pair from
+   the palette (never black or blue-black).
    ============================================================ */
 
 .learning-vibe {
+  --neu-light: rgba(251, 250, 244, 0.96);
+  --neu-light-soft: rgba(255, 255, 250, 0.82);
+  --neu-dark: rgba(94, 114, 89, 0.24);
+  --neu-dark-soft: rgba(94, 114, 89, 0.14);
+  --neu-inset-dark: rgba(79, 99, 76, 0.26);
+  --neu-inset-light: rgba(255, 255, 250, 0.88);
+
   position: relative;
   isolation: isolate;
   border-radius: 30px;
   padding: 20px;
-  border: 1px solid rgba(139, 152, 179, 0.12);
+  border: 1px solid rgba(79, 138, 91, 0.22);
   background:
-    radial-gradient(720px 340px at 6% -4%, rgba(167, 139, 250, 0.2), transparent 64%),
-    radial-gradient(620px 320px at 96% 2%, rgba(56, 189, 248, 0.16), transparent 62%),
-    radial-gradient(520px 300px at 52% 104%, rgba(244, 114, 182, 0.12), transparent 66%),
-    linear-gradient(160deg, #0c1324 0%, #080d18 58%, #0b1120 100%);
+    radial-gradient(720px 340px at 6% -4%, rgba(79, 138, 91, 0.14), transparent 64%),
+    radial-gradient(620px 320px at 96% 2%, rgba(95, 168, 160, 0.16), transparent 62%),
+    radial-gradient(520px 300px at 52% 104%, rgba(227, 176, 75, 0.12), transparent 66%),
+    linear-gradient(160deg, #fbfaf4 0%, #f1f5ec 58%, #e8efe3 100%);
   box-shadow:
-    14px 14px 30px rgba(2, 4, 10, 0.72),
-    -10px -10px 26px rgba(48, 63, 98, 0.2),
-    inset 0 1px 0 rgba(255, 255, 255, 0.05);
+    14px 14px 30px var(--neu-dark),
+    -10px -10px 26px var(--neu-light),
+    inset 0 1px 0 var(--neu-light-soft);
 }
 
 .learning-vibe .eyebrow {
-  color: #a5b4fc;
+  color: #2c6b47;
   letter-spacing: 0.16em;
 }
 
 .learning-vibe h1 {
   font-weight: 800;
   letter-spacing: -0.045em;
-  background: linear-gradient(100deg, #ffffff 8%, #d8ccff 40%, #93ddff 70%, #ffc2df 96%);
+  background: linear-gradient(100deg, #2f3e2e 8%, #2c6b47 40%, #266f69 70%, #77560f 96%);
   -webkit-background-clip: text;
   background-clip: text;
   -webkit-text-fill-color: transparent;
   color: transparent;
-  filter: drop-shadow(0 6px 20px rgba(139, 92, 246, 0.18));
+  filter: drop-shadow(0 6px 18px rgba(94, 114, 89, 0.16));
 }
 
 /* ---- neumorphic surfaces ---- */
 .learning-vibe .panel {
-  background: linear-gradient(145deg, rgba(27, 39, 68, 0.94), rgba(10, 16, 30, 0.97));
-  border: 1px solid rgba(255, 255, 255, 0.045);
+  background: linear-gradient(145deg, rgba(251, 250, 244, 0.98), rgba(238, 243, 232, 0.96));
+  border: 1px solid rgba(94, 114, 89, 0.18);
   border-radius: 22px;
   box-shadow:
-    9px 9px 20px rgba(2, 4, 10, 0.62),
-    -7px -7px 18px rgba(55, 72, 110, 0.2),
-    inset 0 1px 0 rgba(255, 255, 255, 0.06);
+    9px 9px 20px var(--neu-dark),
+    -7px -7px 18px var(--neu-light),
+    inset 0 1px 0 var(--neu-light-soft);
 }
 
 .learning-vibe .panel.border-dashed {
   border-style: dashed;
-  border-color: rgba(139, 152, 179, 0.28);
-  background: linear-gradient(145deg, rgba(17, 26, 46, 0.8), rgba(8, 13, 25, 0.9));
+  border-color: rgba(94, 114, 89, 0.38);
+  background: linear-gradient(145deg, rgba(238, 243, 232, 0.92), rgba(221, 232, 213, 0.86));
   box-shadow:
-    inset 5px 5px 12px rgba(2, 4, 10, 0.55),
-    inset -4px -4px 10px rgba(55, 72, 110, 0.12);
+    inset 5px 5px 12px var(--neu-inset-dark),
+    inset -4px -4px 10px var(--neu-inset-light);
 }
 
 .learning-vibe .panel.border-profit-400\/25 {
-  border-color: rgba(16, 185, 129, 0.32);
+  border-color: rgba(63, 138, 87, 0.42);
 }
 
 .learning-vibe .panel.border-loss-400\/25 {
-  border-color: rgba(244, 63, 94, 0.32);
+  border-color: rgba(184, 89, 59, 0.42);
 }
 
 .learning-vibe .panel.border-caution-300\/25 {
-  border-color: rgba(251, 191, 36, 0.3);
+  border-color: rgba(168, 118, 24, 0.45);
 }
 
 /* nested table wrapper reads as a pressed well */
 .learning-vibe .panel .panel {
   border-radius: 16px;
-  border: 1px solid rgba(255, 255, 255, 0.035);
-  background: rgba(6, 10, 20, 0.66);
+  border: 1px solid rgba(94, 114, 89, 0.14);
+  background: rgba(238, 243, 232, 0.72);
   box-shadow:
-    inset 5px 5px 12px rgba(2, 4, 10, 0.68),
-    inset -4px -4px 10px rgba(55, 72, 110, 0.13);
+    inset 5px 5px 12px var(--neu-inset-dark),
+    inset -4px -4px 10px var(--neu-light-soft);
 }
 
 .learning-vibe .neu-btn {
   border-radius: 999px;
-  border: 1px solid rgba(255, 255, 255, 0.07);
-  background: linear-gradient(145deg, #17233d, #0b1120);
-  color: #eef2f9;
+  border: 1px solid rgba(94, 114, 89, 0.22);
+  background: linear-gradient(145deg, #fbfaf4, #e8efe3);
+  color: #2f3e2e;
   box-shadow:
-    6px 6px 14px rgba(2, 4, 10, 0.62),
-    -5px -5px 12px rgba(55, 72, 110, 0.22),
-    inset 0 1px 0 rgba(255, 255, 255, 0.07);
+    6px 6px 14px var(--neu-dark),
+    -5px -5px 12px var(--neu-light),
+    inset 0 1px 0 var(--neu-light-soft);
 }
 
 .learning-vibe .neu-btn:hover {
-  color: #ffffff;
-  border-color: rgba(196, 181, 253, 0.32);
-  background: linear-gradient(145deg, #1d2b4c, #0d1426);
+  color: #225a3a;
+  border-color: rgba(79, 138, 91, 0.45);
+  background: linear-gradient(145deg, #fbfaf4, #eef3e8);
 }
 
 .learning-vibe .neu-btn:active {
   transform: translateY(1px) scale(0.98);
   box-shadow:
-    inset 4px 4px 9px rgba(2, 4, 10, 0.72),
-    inset -3px -3px 8px rgba(55, 72, 110, 0.16);
+    inset 4px 4px 9px var(--neu-inset-dark),
+    inset -3px -3px 8px var(--neu-inset-light);
 }
 
 .learning-vibe [role='alert'] button {
   border-radius: 999px;
-  border: 1px solid rgba(255, 255, 255, 0.07);
-  background: linear-gradient(145deg, #17233d, #0b1120);
-  color: #eef2f9;
+  border: 1px solid rgba(94, 114, 89, 0.22);
+  background: linear-gradient(145deg, #fbfaf4, #e8efe3);
+  color: #2f3e2e;
   box-shadow:
-    6px 6px 14px rgba(2, 4, 10, 0.62),
-    -5px -5px 12px rgba(55, 72, 110, 0.22);
+    6px 6px 14px var(--neu-dark),
+    -5px -5px 12px var(--neu-light);
 }
 
 /* pressed progress-bar grooves + glossy gradient fills */
 .learning-vibe .neu-track {
   height: 0.64rem;
-  background: rgba(5, 8, 16, 0.74);
+  background: rgba(221, 232, 213, 0.72);
   box-shadow:
-    inset 3px 3px 6px rgba(0, 0, 0, 0.66),
-    inset -2px -2px 5px rgba(78, 96, 138, 0.2);
+    inset 3px 3px 6px var(--neu-inset-dark),
+    inset -2px -2px 5px var(--neu-light-soft);
 }
 
 .learning-vibe .bg-iris-400 {
-  background-image: linear-gradient(90deg, #8b5cf6, #f0abfc 55%, #38bdf8);
-  box-shadow: 0 0 14px rgba(139, 92, 246, 0.4);
+  background-image: linear-gradient(90deg, #225a3a, #3e7350 55%, #4f8a5b);
+  box-shadow: 0 0 12px rgba(79, 138, 91, 0.28);
 }
 
 .learning-vibe .bg-pulse-400,
 .learning-vibe .bg-pulse-400\/75 {
-  background-image: linear-gradient(90deg, #38bdf8, #818cf8);
-  box-shadow: 0 0 14px rgba(56, 189, 248, 0.35);
+  background-image: linear-gradient(90deg, #266f69, #2f837c);
+  box-shadow: 0 0 12px rgba(47, 131, 124, 0.24);
 }
 
 .learning-vibe .bg-profit-400 {
-  background-image: linear-gradient(90deg, #10b981, #6ee7b7);
-  box-shadow: 0 0 14px rgba(16, 185, 129, 0.34);
+  background-image: linear-gradient(90deg, #2a6e45, #3f8a57);
+  box-shadow: 0 0 12px rgba(63, 138, 87, 0.24);
 }
 
 .learning-vibe .bg-loss-400 {
-  background-image: linear-gradient(90deg, #f43f5e, #fb923c);
-  box-shadow: 0 0 14px rgba(244, 63, 94, 0.34);
+  background-image: linear-gradient(90deg, #88371f, #b8593b);
+  box-shadow: 0 0 12px rgba(184, 89, 59, 0.22);
 }
 
 .learning-vibe .bg-caution-300 {
-  background-image: linear-gradient(90deg, #fbbf24, #fb7185);
-  box-shadow: 0 0 14px rgba(251, 191, 36, 0.32);
+  background-image: linear-gradient(90deg, #8e6715, #a87618);
+  box-shadow: 0 0 12px rgba(168, 118, 24, 0.22);
 }
 
 /* ---- section headers get a little glow dot ---- */
@@ -326,53 +370,53 @@ summary:focus-visible {
   height: 9px;
   margin-right: 8px;
   border-radius: 999px;
-  background: linear-gradient(135deg, #f0abfc, #7dd3fc 55%, #6ee7b7);
-  box-shadow: 0 0 14px rgba(167, 139, 250, 0.7);
+  background: linear-gradient(135deg, #3e7350, #5fa8a0 55%, #e3b04b);
+  box-shadow: 0 0 10px rgba(79, 138, 91, 0.32);
   vertical-align: 1px;
 }
 
 .learning-vibe section > div:first-child p {
-  color: #93a1bc;
+  color: #4a5d48;
 }
 
 /* ---- notes, demo banner, decision box ---- */
 .learning-vibe .genz-note {
   border-radius: 16px;
   padding: 10px 14px;
-  border: 1px solid rgba(255, 255, 255, 0.035);
-  background: rgba(7, 11, 21, 0.58);
+  border: 1px solid rgba(94, 114, 89, 0.16);
+  background: rgba(238, 243, 232, 0.7);
   box-shadow:
-    inset 4px 4px 10px rgba(2, 4, 10, 0.56),
-    inset -3px -3px 8px rgba(55, 72, 110, 0.12);
+    inset 4px 4px 10px var(--neu-dark-soft),
+    inset -3px -3px 8px var(--neu-light-soft);
 }
 
 .learning-vibe .genz-note p {
-  border-left: 2px solid rgba(251, 191, 36, 0.6);
+  border-left: 2px solid rgba(168, 118, 24, 0.65);
   padding-left: 12px;
-  color: #b9c5dc;
+  color: #40533f;
 }
 
 .learning-vibe .genz-demo-banner {
   border-radius: 18px;
-  border: 1px solid rgba(232, 121, 249, 0.4);
-  background: linear-gradient(135deg, rgba(217, 70, 239, 0.22), rgba(139, 92, 246, 0.14));
-  color: #f5d0fe;
+  border: 1px solid rgba(142, 125, 170, 0.5);
+  background: linear-gradient(135deg, rgba(223, 216, 234, 0.78), rgba(238, 234, 244, 0.88));
+  color: #5a4a76;
   box-shadow:
-    6px 6px 14px rgba(2, 4, 10, 0.5),
-    -4px -4px 10px rgba(55, 72, 110, 0.16),
-    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    6px 6px 14px var(--neu-dark-soft),
+    -4px -4px 10px var(--neu-light),
+    inset 0 1px 0 var(--neu-light-soft);
 }
 
 .learning-vibe .change-mind-box {
-  border-color: rgba(196, 181, 253, 0.24);
+  border-color: rgba(79, 138, 91, 0.32);
   background:
-    radial-gradient(380px 180px at 100% 0%, rgba(244, 114, 182, 0.17), transparent 66%),
-    linear-gradient(145deg, rgba(44, 34, 86, 0.9), rgba(12, 18, 34, 0.97));
+    radial-gradient(380px 180px at 100% 0%, rgba(95, 168, 160, 0.16), transparent 66%),
+    linear-gradient(145deg, rgba(251, 250, 244, 0.98), rgba(232, 239, 227, 0.96));
   box-shadow:
-    9px 9px 20px rgba(2, 4, 10, 0.62),
-    -7px -7px 18px rgba(55, 72, 110, 0.2),
-    0 0 44px rgba(139, 92, 246, 0.12),
-    inset 0 1px 0 rgba(255, 255, 255, 0.07);
+    9px 9px 20px var(--neu-dark),
+    -7px -7px 18px var(--neu-light),
+    0 0 44px rgba(79, 138, 91, 0.1),
+    inset 0 1px 0 var(--neu-light-soft);
 }
 
 /* ---- vibe check card ---- */
@@ -383,15 +427,15 @@ summary:focus-visible {
   flex-direction: column;
   padding: 22px;
   border-radius: 24px;
-  border-color: rgba(196, 181, 253, 0.2);
+  border-color: rgba(79, 138, 91, 0.24);
   background:
-    radial-gradient(360px 220px at 100% 0%, rgba(244, 114, 182, 0.28), transparent 66%),
-    radial-gradient(320px 220px at 0% 100%, rgba(56, 189, 248, 0.2), transparent 68%),
-    linear-gradient(145deg, rgba(38, 34, 82, 0.95), rgba(10, 16, 32, 0.97));
+    radial-gradient(360px 220px at 100% 0%, rgba(227, 176, 75, 0.16), transparent 66%),
+    radial-gradient(320px 220px at 0% 100%, rgba(95, 168, 160, 0.18), transparent 68%),
+    linear-gradient(145deg, rgba(251, 250, 244, 0.98), rgba(238, 243, 232, 0.97));
   box-shadow:
-    10px 10px 22px rgba(2, 4, 10, 0.64),
-    -8px -8px 20px rgba(55, 72, 110, 0.22),
-    inset 0 1px 0 rgba(255, 255, 255, 0.09);
+    10px 10px 22px var(--neu-dark),
+    -8px -8px 20px var(--neu-light),
+    inset 0 1px 0 var(--neu-light-soft);
 }
 
 .learning-vibe .genz-vibe > * {
@@ -408,7 +452,7 @@ summary:focus-visible {
   width: 190px;
   height: 190px;
   border-radius: 999px;
-  background: radial-gradient(circle, rgba(240, 171, 252, 0.34), transparent 68%);
+  background: radial-gradient(circle, rgba(95, 168, 160, 0.22), transparent 68%);
   filter: blur(4px);
   pointer-events: none;
 }
@@ -421,7 +465,7 @@ summary:focus-visible {
   font-weight: 800;
   line-height: 1.04;
   letter-spacing: -0.045em;
-  background: linear-gradient(100deg, #ffffff 10%, #f5d0fe 46%, #bae6fd 80%, #fbcfe8 100%);
+  background: linear-gradient(100deg, #2f3e2e 8%, #2c6b47 46%, #266f69 80%, #77560f 100%);
   -webkit-background-clip: text;
   background-clip: text;
   -webkit-text-fill-color: transparent;
@@ -434,7 +478,7 @@ summary:focus-visible {
   max-width: 54ch;
   font-size: 13.5px;
   line-height: 1.62;
-  color: #b8c4dc;
+  color: #40533f;
 }
 
 .learning-vibe .genz-sticker {
@@ -446,12 +490,12 @@ summary:focus-visible {
   border-radius: 18px;
   font-size: 1.7rem;
   line-height: 1;
-  background: linear-gradient(145deg, #213059, #0c1324);
-  border: 1px solid rgba(255, 255, 255, 0.07);
+  background: linear-gradient(145deg, #fbfaf4, #e8efe3);
+  border: 1px solid rgba(94, 114, 89, 0.18);
   box-shadow:
-    5px 5px 12px rgba(2, 4, 10, 0.58),
-    -4px -4px 10px rgba(55, 72, 110, 0.22),
-    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    5px 5px 12px var(--neu-dark),
+    -4px -4px 10px var(--neu-light),
+    inset 0 1px 0 var(--neu-light-soft);
   transform: rotate(7deg);
   animation: genz-wiggle 5.5s ease-in-out infinite;
 }
@@ -468,11 +512,11 @@ summary:focus-visible {
   min-width: 0;
   padding: 11px 13px;
   border-radius: 16px;
-  border: 1px solid rgba(255, 255, 255, 0.035);
-  background: linear-gradient(145deg, rgba(17, 26, 47, 0.92), rgba(7, 11, 22, 0.96));
+  border: 1px solid rgba(94, 114, 89, 0.14);
+  background: linear-gradient(145deg, rgba(238, 243, 232, 0.92), rgba(221, 232, 213, 0.78));
   box-shadow:
-    inset 4px 4px 10px rgba(0, 0, 0, 0.55),
-    inset -3px -3px 8px rgba(75, 94, 135, 0.18);
+    inset 4px 4px 10px var(--neu-dark-soft),
+    inset -3px -3px 8px var(--neu-light-soft);
 }
 
 .learning-vibe .genz-stat-label {
@@ -480,7 +524,7 @@ summary:focus-visible {
   font-weight: 700;
   letter-spacing: 0.15em;
   text-transform: uppercase;
-  color: #a5b4fc;
+  color: #2c6b47;
 }
 
 .learning-vibe .genz-stat-value {
@@ -488,7 +532,7 @@ summary:focus-visible {
   font-size: 12.5px;
   font-weight: 650;
   line-height: 1.42;
-  color: #eef2f9;
+  color: #2f3e2e;
   overflow-wrap: anywhere;
 }
 
@@ -501,30 +545,30 @@ summary:focus-visible {
   font-size: 10.5px;
   font-weight: 700;
   letter-spacing: 0.035em;
-  color: #dbeafe;
-  border: 1px solid rgba(255, 255, 255, 0.07);
-  background: linear-gradient(145deg, rgba(30, 43, 72, 0.9), rgba(9, 14, 26, 0.92));
+  color: #2f3e2e;
+  border: 1px solid rgba(94, 114, 89, 0.24);
+  background: linear-gradient(145deg, #fbfaf4, #e8efe3);
   box-shadow:
-    3px 3px 8px rgba(2, 4, 10, 0.52),
-    -2px -2px 7px rgba(55, 72, 110, 0.18);
+    3px 3px 8px var(--neu-dark-soft),
+    -2px -2px 7px var(--neu-light);
 }
 
 .learning-vibe .genz-pill-hot {
-  color: #fbcfe8;
-  border-color: rgba(244, 114, 182, 0.36);
-  background: linear-gradient(135deg, rgba(244, 114, 182, 0.22), rgba(251, 191, 36, 0.12));
+  color: #77560f;
+  border-color: rgba(168, 118, 24, 0.45);
+  background: linear-gradient(135deg, rgba(227, 176, 75, 0.26), rgba(184, 89, 59, 0.12));
 }
 
 .learning-vibe .genz-pill-warn {
-  color: #fde68a;
-  border-color: rgba(251, 191, 36, 0.36);
-  background: linear-gradient(135deg, rgba(251, 191, 36, 0.2), rgba(244, 114, 182, 0.1));
+  color: #77560f;
+  border-color: rgba(168, 118, 24, 0.45);
+  background: linear-gradient(135deg, rgba(227, 176, 75, 0.24), rgba(184, 89, 59, 0.1));
 }
 
 .learning-vibe .genz-pill-live {
-  color: #bbf7d0;
-  border-color: rgba(110, 231, 183, 0.32);
-  background: rgba(16, 185, 129, 0.1);
+  color: #2a6e45;
+  border-color: rgba(63, 138, 87, 0.42);
+  background: rgba(63, 138, 87, 0.12);
 }
 
 /* ---- local Learning Assistant chat ---- */
@@ -534,32 +578,32 @@ summary:focus-visible {
   gap: 12px;
   padding: 20px;
   border-radius: 24px;
-  border-color: rgba(125, 211, 252, 0.16);
+  border-color: rgba(47, 131, 124, 0.24);
   background:
-    radial-gradient(420px 220px at 100% 0%, rgba(56, 189, 248, 0.16), transparent 66%),
-    linear-gradient(145deg, rgba(24, 36, 64, 0.96), rgba(8, 13, 25, 0.98));
+    radial-gradient(420px 220px at 100% 0%, rgba(95, 168, 160, 0.18), transparent 66%),
+    linear-gradient(145deg, rgba(251, 250, 244, 0.98), rgba(238, 243, 232, 0.97));
   box-shadow:
-    10px 10px 22px rgba(2, 4, 10, 0.64),
-    -8px -8px 20px rgba(55, 72, 110, 0.22),
-    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    10px 10px 22px var(--neu-dark),
+    -8px -8px 20px var(--neu-light),
+    inset 0 1px 0 var(--neu-light-soft);
 }
 
 .learning-vibe .learning-chat-head .eyebrow {
-  color: #7dd3fc;
+  color: #266f69;
 }
 
 .learning-vibe .genz-chat-title {
   font-size: 1.25rem;
   font-weight: 800;
   letter-spacing: -0.03em;
-  color: #f1f5ff;
+  color: #2f3e2e;
 }
 
 .learning-vibe .genz-chat-sub {
   max-width: 58ch;
   font-size: 12px;
   line-height: 1.55;
-  color: #9aa9c4;
+  color: #40533f;
 }
 
 .learning-vibe .learning-chat-log {
@@ -571,11 +615,11 @@ summary:focus-visible {
   overflow-y: auto;
   padding: 14px;
   border-radius: 18px;
-  border: 1px solid rgba(255, 255, 255, 0.035);
-  background: rgba(5, 9, 18, 0.72);
+  border: 1px solid rgba(94, 114, 89, 0.14);
+  background: rgba(232, 239, 227, 0.68);
   box-shadow:
-    inset 6px 6px 14px rgba(2, 4, 10, 0.74),
-    inset -5px -5px 12px rgba(55, 72, 110, 0.14);
+    inset 6px 6px 14px var(--neu-dark-soft),
+    inset -5px -5px 12px var(--neu-light-soft);
 }
 
 .learning-vibe .chat-bubble {
@@ -595,24 +639,24 @@ summary:focus-visible {
   align-self: flex-start;
   max-width: 96%;
   border-bottom-left-radius: 6px;
-  border: 1px solid rgba(255, 255, 255, 0.045);
-  background: linear-gradient(145deg, #1b2947, #0d1528);
-  color: #dbe4f5;
+  border: 1px solid rgba(94, 114, 89, 0.16);
+  background: linear-gradient(145deg, #fbfaf4, #eef3e8);
+  color: #2f3e2e;
   box-shadow:
-    5px 5px 12px rgba(2, 4, 10, 0.55),
-    -4px -4px 10px rgba(55, 72, 110, 0.16),
-    inset 0 1px 0 rgba(255, 255, 255, 0.06);
+    5px 5px 12px var(--neu-dark-soft),
+    -4px -4px 10px var(--neu-light),
+    inset 0 1px 0 var(--neu-light-soft);
 }
 
 .learning-vibe .chat-bubble-user {
   align-self: flex-end;
   max-width: 88%;
   border-bottom-right-radius: 6px;
-  border: 1px solid rgba(255, 255, 255, 0.28);
-  background: linear-gradient(135deg, #f0abfc, #c4b5fd 46%, #7dd3fc);
-  color: #07101f;
+  border: 1px solid rgba(34, 90, 58, 0.35);
+  background: linear-gradient(135deg, #3e7350, #266f69);
+  color: #fbfaf4;
   font-weight: 650;
-  box-shadow: 0 8px 18px rgba(56, 189, 248, 0.2);
+  box-shadow: 0 8px 18px rgba(47, 131, 124, 0.2);
 }
 
 .learning-vibe .chat-bubble-meta {
@@ -623,7 +667,7 @@ summary:focus-visible {
   font-size: 9.5px;
   font-weight: 600;
   letter-spacing: 0.05em;
-  color: #7f8eab;
+  color: #556752;
 }
 
 .learning-vibe .genz-dot {
@@ -632,8 +676,8 @@ summary:focus-visible {
   height: 7px;
   flex: 0 0 auto;
   border-radius: 999px;
-  background: #6ee7b7;
-  box-shadow: 0 0 10px rgba(110, 231, 183, 0.85);
+  background: #3f8a57;
+  box-shadow: 0 0 10px rgba(63, 138, 87, 0.55);
   animation: genz-pulse 2.2s ease-in-out infinite;
 }
 
@@ -643,17 +687,17 @@ summary:focus-visible {
   max-width: 100%;
   padding: 7px 12px;
   border-radius: 999px;
-  border: 1px solid rgba(125, 211, 252, 0.18);
-  background: linear-gradient(145deg, rgba(28, 41, 70, 0.95), rgba(9, 14, 26, 0.95));
-  color: #dbeafe;
+  border: 1px solid rgba(79, 138, 91, 0.26);
+  background: linear-gradient(145deg, #fbfaf4, #e8efe3);
+  color: #2f3e2e;
   font-size: 12px;
   font-weight: 600;
   line-height: 1.25;
   text-align: left;
   cursor: pointer;
   box-shadow:
-    4px 4px 9px rgba(2, 4, 10, 0.55),
-    -3px -3px 8px rgba(55, 72, 110, 0.16);
+    4px 4px 9px var(--neu-dark-soft),
+    -3px -3px 8px var(--neu-light);
   transition:
     transform 160ms ease,
     box-shadow 160ms ease,
@@ -662,12 +706,12 @@ summary:focus-visible {
 }
 
 .learning-vibe .genz-chip:hover {
-  color: #ffffff;
-  border-color: rgba(244, 114, 182, 0.42);
+  color: #225a3a;
+  border-color: rgba(47, 131, 124, 0.45);
   box-shadow:
-    5px 6px 12px rgba(2, 4, 10, 0.58),
-    -3px -4px 9px rgba(55, 72, 110, 0.18),
-    0 0 18px rgba(244, 114, 182, 0.14);
+    5px 6px 12px var(--neu-dark-soft),
+    -3px -4px 9px var(--neu-light),
+    0 0 18px rgba(95, 168, 160, 0.18);
   transform: translateY(-1px) rotate(-0.4deg);
 }
 
@@ -676,11 +720,11 @@ summary:focus-visible {
 }
 
 .learning-vibe .genz-chip:active {
-  color: #ffffff;
+  color: #225a3a;
   transform: translateY(1px);
   box-shadow:
-    inset 3px 3px 7px rgba(2, 4, 10, 0.72),
-    inset -2px -2px 6px rgba(55, 72, 110, 0.16);
+    inset 3px 3px 7px var(--neu-inset-dark),
+    inset -2px -2px 6px var(--neu-inset-light);
 }
 
 .learning-vibe .chat-input-row {
@@ -695,28 +739,29 @@ summary:focus-visible {
   width: auto;
   padding: 10px 16px;
   border-radius: 999px;
-  border: 1px solid rgba(255, 255, 255, 0.055);
-  background: rgba(6, 10, 20, 0.74);
-  color: #eef2f9;
+  border: 1px solid rgba(94, 114, 89, 0.32);
+  background: rgba(251, 250, 244, 0.96);
+  color: #2f3e2e;
   font-size: 12.5px;
   box-shadow:
-    inset 5px 5px 11px rgba(2, 4, 10, 0.74),
-    inset -4px -4px 10px rgba(55, 72, 110, 0.15);
+    inset 5px 5px 11px var(--neu-dark-soft),
+    inset -4px -4px 10px var(--neu-light);
   transition:
     border-color 160ms ease,
     box-shadow 160ms ease;
 }
 
 .learning-vibe .chat-input::placeholder {
-  color: #64708c;
+  color: #586956;
+  opacity: 1;
 }
 
 .learning-vibe .chat-input:focus {
-  border-color: rgba(167, 139, 250, 0.58);
+  border-color: rgba(79, 138, 91, 0.68);
   box-shadow:
-    inset 5px 5px 11px rgba(2, 4, 10, 0.74),
-    inset -4px -4px 10px rgba(55, 72, 110, 0.15),
-    0 0 0 3px rgba(167, 139, 250, 0.16);
+    inset 5px 5px 11px var(--neu-dark-soft),
+    inset -4px -4px 10px var(--neu-light),
+    0 0 0 3px rgba(79, 138, 91, 0.18);
 }
 
 .learning-vibe .genz-send {
@@ -726,18 +771,18 @@ summary:focus-visible {
   flex: 0 0 auto;
   padding: 10px 15px;
   border-radius: 999px;
-  border: 1px solid rgba(255, 255, 255, 0.38);
-  background: linear-gradient(135deg, #f0abfc, #c4b5fd 45%, #7dd3fc);
-  color: #07101f;
+  border: 1px solid rgba(34, 90, 58, 0.35);
+  background: linear-gradient(135deg, #3e7350, #266f69);
+  color: #fbfaf4;
   font-size: 12.5px;
   font-weight: 800;
   line-height: 1;
   white-space: nowrap;
   cursor: pointer;
   box-shadow:
-    5px 5px 12px rgba(2, 4, 10, 0.55),
-    -4px -4px 10px rgba(55, 72, 110, 0.2),
-    inset 0 1px 0 rgba(255, 255, 255, 0.5);
+    5px 5px 12px var(--neu-dark-soft),
+    -4px -4px 10px var(--neu-light),
+    inset 0 1px 0 rgba(251, 250, 244, 0.35);
   transition:
     transform 160ms ease,
     box-shadow 160ms ease,
@@ -752,8 +797,8 @@ summary:focus-visible {
 .learning-vibe .genz-send:active:not(:disabled) {
   transform: translateY(1px) scale(0.98);
   box-shadow:
-    inset 4px 4px 8px rgba(43, 26, 88, 0.35),
-    inset -3px -3px 8px rgba(255, 255, 255, 0.35);
+    inset 4px 4px 8px rgba(34, 90, 58, 0.35),
+    inset -3px -3px 8px rgba(251, 250, 244, 0.28);
 }
 
 .learning-vibe .genz-send:disabled {
@@ -766,7 +811,7 @@ summary:focus-visible {
 .learning-vibe .genz-chat-foot {
   font-size: 10.5px;
   line-height: 1.5;
-  color: #74829e;
+  color: #4a5d48;
 }
 
 /* ---- playful motion, all disabled by the global reduced-motion rule ---- */

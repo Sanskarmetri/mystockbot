@@ -201,7 +201,7 @@ export function Analysis() {
                 </thead>
                 <tbody>
                   {signal.data.risk_checks.map((r) => (
-                    <tr key={r.name} className="border-t border-white/[0.05]">
+                    <tr key={r.name} className="border-t border-mist-500/20">
                       <td className="px-4 py-3 font-medium text-mist-200">{r.name}</td>
                       <td
                         className={`px-4 py-3 text-[13px] font-semibold ${

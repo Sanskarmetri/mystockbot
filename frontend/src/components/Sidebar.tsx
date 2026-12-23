@@ -14,12 +14,12 @@ export function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle:
   return (
     <aside
       aria-label="Primary"
-      className={`flex shrink-0 flex-col border-r border-white/[0.06] bg-ink-900/60 py-5 backdrop-blur-xl transition-all duration-200 ${
+      className={`flex h-full shrink-0 flex-col border-r border-mist-500/35 bg-ink-900/75 py-5 backdrop-blur-xl transition-all duration-200 ${
         collapsed ? 'w-[68px] items-center px-2' : 'w-60 px-3'
       }`}
     >
       <div className={`flex items-center gap-2.5 px-2 ${collapsed ? 'flex-col' : ''}`}>
-        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-[10px] bg-gradient-to-br from-iris-500 to-pulse-400 text-[15px] font-bold text-white">
+        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-[10px] bg-gradient-to-br from-iris-500 to-pulse-300 text-[15px] font-bold text-ink-900">
           M
         </span>
         {!collapsed && (
@@ -29,7 +29,7 @@ export function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle:
           </span>
         )}
         {demo && !collapsed && (
-          <span className="ml-auto rounded-md border border-fuchsia-400/40 bg-fuchsia-500/15 px-1.5 py-0.5 text-[10px] font-bold tracking-wide text-fuchsia-200">
+          <span className="ml-auto rounded-md border border-lavender-400/50 bg-lavender-200/70 px-1.5 py-0.5 text-[10px] font-bold tracking-wide text-lavender-700">
             DEMO
           </span>
         )}
@@ -48,8 +48,8 @@ export function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle:
                 collapsed ? 'justify-center p-2.5' : 'px-3 py-2'
               } ${
                 isActive
-                  ? 'bg-white/[0.07] font-medium text-mist-100'
-                  : 'text-mist-500 hover:bg-white/[0.04] hover:text-mist-100'
+                  ? 'bg-ink-800 font-medium text-mist-100'
+                  : 'text-mist-500 hover:bg-ink-850 hover:text-mist-100'
               }`
             }
           >
@@ -74,7 +74,7 @@ export function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle:
       <button
         onClick={onToggle}
         aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-        className="mt-4 hidden rounded-[10px] p-2.5 text-mist-500 transition hover:bg-white/[0.05] hover:text-mist-100 lg:block"
+        className="mt-4 hidden rounded-[10px] p-2.5 text-mist-500 transition hover:bg-ink-800/60 hover:text-mist-100 lg:block"
       >
         <span className={`block transition-transform duration-200 ${collapsed ? '' : 'rotate-180'}`}>
           <Icon.chevron />

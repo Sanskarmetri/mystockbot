@@ -11,12 +11,12 @@ type BtnVariant = 'primary' | 'ghost' | 'danger' | 'quiet';
 
 const BTN: Record<BtnVariant, string> = {
   primary:
-    'border border-iris-500/50 bg-iris-500/15 text-mist-100 hover:bg-iris-500/25 active:scale-[0.98]',
+    'border border-iris-500 bg-iris-500 text-ink-900 hover:bg-iris-300 active:scale-[0.98]',
   ghost:
-    'border border-mist-500/25 bg-white/[0.02] text-mist-300 hover:border-mist-500/45 hover:text-mist-100 active:scale-[0.98]',
+    'border border-mist-500/80 bg-ink-850/70 text-mist-300 hover:border-mist-500 hover:bg-ink-800/70 hover:text-mist-100 active:scale-[0.98]',
   danger:
-    'border border-loss-400/35 bg-loss-400/10 text-loss-300 hover:bg-loss-400/20 active:scale-[0.98]',
-  quiet: 'border-transparent text-mist-500 hover:text-mist-100 hover:bg-white/5',
+    'border border-loss-400/80 bg-loss-400/10 text-loss-300 hover:bg-loss-400/20 active:scale-[0.98]',
+  quiet: 'border-transparent text-mist-500 hover:text-mist-100 hover:bg-ink-800/60',
 };
 
 export function Button({
@@ -211,7 +211,7 @@ export function Field({ label, children, htmlFor }: { label: string; htmlFor?: s
 }
 
 const INPUT_CLS =
-  'w-full rounded-[10px] border border-mist-500/20 bg-ink-900/80 px-3 py-2 text-sm text-mist-100 placeholder:text-mist-600 transition-colors focus:border-iris-400/60 disabled:opacity-50';
+  'w-full rounded-[10px] border border-mist-500/80 bg-ink-900 px-3 py-2 text-sm text-mist-100 placeholder:text-mist-600 transition-colors focus:border-iris-500 disabled:opacity-50';
 
 export function TextInput(props: InputHTMLAttributes<HTMLInputElement>) {
   return <input {...props} className={`${INPUT_CLS} ${props.className ?? ''}`} />;

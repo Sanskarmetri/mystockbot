@@ -26,6 +26,7 @@ import {
 } from '../components/ui';
 import { ChartLegend, PaperComparisonChart } from '../components/charts';
 import { Icon } from '../components/icons';
+import { CHART_COLORS } from '../lib/chartPalette';
 
 function returnTone(v: number): 'up' | 'down' | 'neutral' {
   if (v > 0.00001) return 'up';
@@ -69,7 +70,7 @@ function TrackCard({ track, subtitle, benchmark = false }: {
           sub="peak-to-trough on monthly snapshots"
         />
       </div>
-      <div className="mt-4 flex flex-wrap gap-x-5 gap-y-1 border-t border-white/[0.06] pt-3 text-xs text-mist-500">
+      <div className="mt-4 flex flex-wrap gap-x-5 gap-y-1 border-t border-mist-500/25 pt-3 text-xs text-mist-500">
         <span>Fees: ₹{fmtNum(track.fees_total)}</span>
         <span>Slippage: ₹{fmtNum(track.slippage_total)}</span>
         <span>Total cost drag: ₹{fmtNum(track.costs_total)} ({fmtNum(paperCostRatioPct(track.costs_total, track.invested))}% of invested)</span>
@@ -198,7 +199,7 @@ export function PaperSummaryView({ summary }: { summary: PaperSummary }) {
                 <TableWrap>
                   <table className="w-full min-w-[680px] border-collapse text-left text-sm">
                     <thead>
-                      <tr className="border-b border-white/[0.07] text-[11px] uppercase tracking-wider text-mist-500">
+                      <tr className="border-b border-mist-500/30 text-[11px] uppercase tracking-wider text-mist-500">
                         <th className="px-3 py-2 font-medium">Symbol</th>
                         <th className="px-3 py-2 font-medium">Frozen model</th>
                         <th className="px-3 py-2 text-right font-medium">Post-freeze rows</th>
@@ -210,7 +211,7 @@ export function PaperSummaryView({ summary }: { summary: PaperSummary }) {
                     </thead>
                     <tbody>
                       {frozenEvals.map((row) => (
-                        <tr key={row.symbol} className="border-b border-white/[0.04] last:border-0">
+                        <tr key={row.symbol} className="border-b border-mist-500/15 last:border-0">
                           <td className="px-3 py-2.5 font-medium text-mist-100">{row.symbol}</td>
                           <td className="px-3 py-2.5 text-mist-300">{row.model ?? '—'}</td>
                           <td className="px-3 py-2.5 text-right tabular-nums text-mist-300">
@@ -255,8 +256,8 @@ export function PaperSummaryView({ summary }: { summary: PaperSummary }) {
           <div className="panel p-4">
             <ChartLegend
               items={[
-                { label: 'Index SIP (Nifty 50 proxy benchmark)', color: '#38bdf8' },
-                { label: 'Bot picks (virtual)', color: '#a78bfa' },
+                { label: 'Index SIP (Nifty 50 proxy benchmark)', color: CHART_COLORS.teal },
+                { label: 'Bot picks (virtual)', color: CHART_COLORS.leaf },
               ]}
             />
             <div className="mt-3">
@@ -271,7 +272,7 @@ export function PaperSummaryView({ summary }: { summary: PaperSummary }) {
           <TableWrap>
             <table className="w-full min-w-[640px] border-collapse text-left text-sm">
               <thead>
-                <tr className="border-b border-white/[0.07] text-xs uppercase tracking-wide text-mist-500">
+                <tr className="border-b border-mist-500/30 text-xs uppercase tracking-wide text-mist-500">
                   <th className="px-4 py-2.5 font-medium">Month</th>
                   <th className="px-4 py-2.5 text-right font-medium">Index value</th>
                   <th className="px-4 py-2.5 text-right font-medium">Index return</th>
@@ -284,7 +285,7 @@ export function PaperSummaryView({ summary }: { summary: PaperSummary }) {
                   const i = indexByMonth.get(m);
                   const p = picksByMonth.get(m);
                   return (
-                    <tr key={m} className="border-b border-white/[0.04] last:border-0">
+                    <tr key={m} className="border-b border-mist-500/15 last:border-0">
                       <td className="px-4 py-3 font-medium text-mist-100">{m}</td>
                       <td className="px-4 py-3 text-right tabular-nums text-mist-100">₹{fmtNum(i?.value)}</td>
                       <td className="px-4 py-3 text-right tabular-nums text-mist-300">{fmtSignedPct(i?.return_pct)}</td>
@@ -305,7 +306,7 @@ export function PaperSummaryView({ summary }: { summary: PaperSummary }) {
             {picks.holdings.map((h) => (
               <span
                 key={`${h.symbol}-${h.exchange}`}
-                className="rounded-full border border-white/10 bg-white/[0.03] px-3 py-1.5 text-xs text-mist-300"
+                className="rounded-full border border-mist-500/50 bg-ink-850/80 px-3 py-1.5 text-xs text-mist-300"
               >
                 {h.symbol} · {fmtNum(h.units, 3)} units · ₹{fmtNum(h.value)}
               </span>

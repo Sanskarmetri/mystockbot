@@ -13,15 +13,7 @@ import {
   type SeriesDataItemTypeMap,
   type UTCTimestamp,
 } from 'lightweight-charts';
-
-const TEXT = '#8b98b3';
-const GRID = 'rgba(139, 152, 179, 0.09)';
-const IRIS = '#a78bfa';
-const PULSE = '#38bdf8';
-const PROFIT = '#10b981';
-const LOSS = '#f43f5e';
-const CAUTION = '#fbbf24';
-const PINK = '#f472b6';
+import { CHART_COLORS } from '../lib/chartPalette';
 
 function baseChart(el: HTMLElement, height: number): IChartApi {
   return createChart(el, {
@@ -29,15 +21,28 @@ function baseChart(el: HTMLElement, height: number): IChartApi {
     height,
     layout: {
       background: { type: ColorType.Solid, color: 'transparent' },
-      textColor: TEXT,
+      textColor: CHART_COLORS.text,
       fontSize: 11,
     },
-    grid: { vertLines: { color: GRID }, horzLines: { color: GRID } },
-    timeScale: { borderColor: GRID, rightOffset: 2 },
-    rightPriceScale: { borderColor: GRID },
+    grid: {
+      vertLines: { color: CHART_COLORS.grid },
+      horzLines: { color: CHART_COLORS.grid },
+    },
+    timeScale: { borderColor: CHART_COLORS.axis, rightOffset: 2 },
+    rightPriceScale: { borderColor: CHART_COLORS.axis },
     crosshair: {
-      vertLine: { color: 'rgba(196, 181, 253, 0.4)', width: 1, style: LineStyle.Dashed, labelBackgroundColor: '#7c3aed' },
-      horzLine: { color: 'rgba(196, 181, 253, 0.4)', width: 1, style: LineStyle.Dashed, labelBackgroundColor: '#7c3aed' },
+      vertLine: {
+        color: CHART_COLORS.crosshair,
+        width: 1,
+        style: LineStyle.Dashed,
+        labelBackgroundColor: CHART_COLORS.crosshairLabelBg,
+      },
+      horzLine: {
+        color: CHART_COLORS.crosshair,
+        width: 1,
+        style: LineStyle.Dashed,
+        labelBackgroundColor: CHART_COLORS.crosshairLabelBg,
+      },
     },
   });
 }
@@ -116,12 +121,12 @@ export function PriceChart({
     chartRef.current = chart;
 
     const candle = chart.addCandlestickSeries({
-      upColor: PROFIT,
-      downColor: LOSS,
-      wickUpColor: PROFIT,
-      wickDownColor: LOSS,
+      upColor: CHART_COLORS.positive,
+      downColor: CHART_COLORS.negative,
+      wickUpColor: CHART_COLORS.positive,
+      wickDownColor: CHART_COLORS.negative,
       borderVisible: false,
-      priceLineColor: 'rgba(196, 181, 253, 0.5)',
+      priceLineColor: CHART_COLORS.priceLine,
     });
     const data: SeriesDataItemTypeMap['Candlestick'][] = bars.map((b) => ({
       time: dayOf(b.timestamp) as unknown as UTCTimestamp,
@@ -132,16 +137,16 @@ export function PriceChart({
     }));
     candle.setData(data);
 
-    const line = (values: (number | null)[], color: string, title: string) => {
+    const line = (values: (number | null)[], color: string, title: string, style = LineStyle.Solid) => {
       const pts = toPoints(values, bars.map((b) => b.timestamp));
       if (pts.length) {
-        chart.addLineSeries({ color, lineWidth: 2, title, priceLineVisible: false }).setData(
-          pts.map((p) => ({ time: p.time as unknown as UTCTimestamp, value: p.value })),
-        );
+        chart
+          .addLineSeries({ color, lineWidth: 2, lineStyle: style, title, priceLineVisible: false })
+          .setData(pts.map((p) => ({ time: p.time as unknown as UTCTimestamp, value: p.value })));
       }
     };
-    line(smaShort, IRIS, labelShort);
-    line(smaLong, PULSE, labelLong);
+    line(smaShort, CHART_COLORS.leaf, labelShort, LineStyle.Solid);
+    line(smaLong, CHART_COLORS.teal, labelLong, LineStyle.Dashed);
 
     // Crosshair OHLC tooltip — real values from the hovered bar only.
     const tip = document.createElement('div');
@@ -152,11 +157,12 @@ export function PriceChart({
       'display:none',
       'padding:6px 9px',
       'border-radius:8px',
-      'background:rgba(10,15,28,0.94)',
-      'border:1px solid rgba(139,152,179,0.25)',
+      `background:${CHART_COLORS.tooltipBg}`,
+      `border:1px solid ${CHART_COLORS.tooltipBorder}`,
+      `box-shadow:${CHART_COLORS.tooltipShadow}`,
       'font-size:11px',
       'line-height:1.5',
-      'color:#eef2f9',
+      `color:${CHART_COLORS.tooltipText}`,
       'font-variant-numeric:tabular-nums',
       'white-space:nowrap',
     ].join(';');
@@ -182,9 +188,9 @@ export function PriceChart({
         return;
       }
       const row = (k: string, n: number) =>
-        `<div style="display:flex;justify-content:space-between;gap:12px"><span style="color:#8b98b3">${k}</span><span>${n.toFixed(2)}</span></div>`;
+        `<div style="display:flex;justify-content:space-between;gap:12px"><span style="color:${CHART_COLORS.tooltipMuted}">${k}</span><span>${n.toFixed(2)}</span></div>`;
       tip.innerHTML =
-        `<div style="color:#c4b5fd;font-weight:600;margin-bottom:2px">${String(param.time)}</div>` +
+        `<div style="color:${CHART_COLORS.tooltipAccent};font-weight:600;margin-bottom:2px">${String(param.time)}</div>` +
         row('O', v.open) +
         row('H', v.high) +
         row('L', v.low) +
@@ -220,14 +226,14 @@ export function RsiChart({ timestamps, values }: { timestamps: string[]; values:
     chartRef.current = chart;
     const pts = toPoints(values, timestamps);
     const series: ISeriesApi<'Line'> = chart.addLineSeries({
-      color: '#c084fc',
+      color: CHART_COLORS.lavender,
       lineWidth: 2,
       priceLineVisible: false,
     });
     series.setData(pts.map((p) => ({ time: p.time as unknown as UTCTimestamp, value: p.value })));
     for (const level of [70, 30]) {
       chart.addLineSeries({
-        color: 'rgba(139,152,179,0.45)',
+        color: CHART_COLORS.threshold,
         lineWidth: 1,
         lineStyle: LineStyle.Dashed,
         priceLineVisible: false,
@@ -263,12 +269,21 @@ export function MacdChart({ timestamps, macd, signal, hist }: {
     chartRef.current = chart;
     const map = (values: (number | null)[]) =>
       toPoints(values, timestamps).map((p) => ({ time: p.time as unknown as UTCTimestamp, value: p.value }));
-    chart.addLineSeries({ color: PULSE, lineWidth: 2, priceLineVisible: false }).setData(map(macd));
-    chart.addLineSeries({ color: PINK, lineWidth: 2, priceLineVisible: false }).setData(map(signal));
+    chart
+      .addLineSeries({ color: CHART_COLORS.teal, lineWidth: 2, priceLineVisible: false })
+      .setData(map(macd));
+    chart
+      .addLineSeries({
+        color: CHART_COLORS.terracotta,
+        lineWidth: 2,
+        lineStyle: LineStyle.Dashed,
+        priceLineVisible: false,
+      })
+      .setData(map(signal));
     const h = toPoints(hist, timestamps).map((p) => ({
       time: p.time as unknown as UTCTimestamp,
       value: p.value,
-      color: p.value >= 0 ? 'rgba(16,185,129,0.55)' : 'rgba(244,63,94,0.55)',
+      color: p.value >= 0 ? CHART_COLORS.macdPositive : CHART_COLORS.macdNegative,
     }));
     if (h.length) chart.addHistogramSeries({ priceLineVisible: false }).setData(h);
     chart.timeScale().fitContent();
@@ -296,14 +311,25 @@ export function PaperComparisonChart({ indexPoints, picksPoints, height = 300 }:
     el.innerHTML = '';
     const chart = baseChart(el, height);
     chartRef.current = chart;
-    const line = (pts: { time: string; value: number }[], color: string, title: string) => {
+    const line = (
+      pts: { time: string; value: number }[],
+      color: string,
+      title: string,
+      style = LineStyle.Solid,
+    ) => {
       if (!pts.length) return;
-      chart.addLineSeries({ color, lineWidth: 2, title, priceLineVisible: false }).setData(
-        pts.map((p) => ({ time: p.time as unknown as UTCTimestamp, value: p.value })),
-      );
+      chart
+        .addLineSeries({
+          color,
+          lineWidth: 2,
+          lineStyle: style,
+          title,
+          priceLineVisible: false,
+        })
+        .setData(pts.map((p) => ({ time: p.time as unknown as UTCTimestamp, value: p.value })));
     };
-    line(indexPoints, PULSE, 'Index SIP');
-    line(picksPoints, IRIS, 'Bot picks');
+    line(indexPoints, CHART_COLORS.teal, 'Index SIP', LineStyle.Dashed);
+    line(picksPoints, CHART_COLORS.leaf, 'Bot picks', LineStyle.Solid);
     chart.timeScale().fitContent();
     return () => {
       chart.remove();
@@ -333,12 +359,19 @@ export function VolumeChart({ timestamps, volume, avg, avgLabel }: {
     const vols = toPoints(volume, timestamps).map((p) => ({
       time: p.time as unknown as UTCTimestamp,
       value: p.value,
-      color: 'rgba(139,152,179,0.4)',
+      color: CHART_COLORS.volumeBar,
     }));
     if (vols.length) chart.addHistogramSeries({ priceLineVisible: false }).setData(vols);
     const a = toPoints(avg, timestamps).map((p) => ({ time: p.time as unknown as UTCTimestamp, value: p.value }));
     if (a.length) {
-      chart.addLineSeries({ color: CAUTION, lineWidth: 2, priceLineVisible: false }).setData(a);
+      chart
+        .addLineSeries({
+          color: CHART_COLORS.sunflower,
+          lineWidth: 2,
+          lineStyle: LineStyle.Dashed,
+          priceLineVisible: false,
+        })
+        .setData(a);
     }
     chart.timeScale().fitContent();
     return () => {

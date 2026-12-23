@@ -38,7 +38,7 @@ function MobileNav() {
   return (
     <nav
       aria-label="Primary"
-      className="fixed inset-x-0 bottom-0 z-20 border-t border-white/[0.06] bg-ink-950/90 backdrop-blur-xl lg:hidden"
+      className="fixed inset-x-0 bottom-0 z-20 border-t border-mist-500/25 bg-ink-950/90 backdrop-blur-xl lg:hidden"
     >
       <div
         className="grid"
@@ -84,11 +84,11 @@ function Shell() {
         <main className="mx-auto w-full max-w-[1400px] flex-1 px-4 pb-24 pt-6 sm:px-6 lg:pb-14">
           {isDemo() && (
             <div
-              className="mb-5 rounded-xl border border-fuchsia-400/30 bg-fuchsia-500/[0.07] px-4 py-2.5 text-[13px] text-fuchsia-100"
+              className="mb-5 rounded-xl border border-lavender-400/50 bg-lavender-200/55 px-4 py-2.5 text-[13px] text-lavender-700"
               role="note"
             >
               <span className="font-bold tracking-wide">DEMO MODE</span>
-              <span className="text-fuchsia-100/70">
+              <span className="text-lavender-700">
                 {' '}
                 — sample fixtures throughout; nothing here is real market data or a recommendation.
               </span>
