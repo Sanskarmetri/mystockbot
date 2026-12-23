@@ -35,6 +35,7 @@ export const ds = {
   dailyReport: () => (D() ? demo.dailyReport() : api.dailyReport()),
   mlReport: (symbol: string) => (D() ? demo.mlReport(symbol) : api.mlReport(symbol)),
   howItWorks: () => (D() ? demo.howItWorks() : api.howItWorks()),
+  learningSummary: () => (D() ? demo.learningSummary() : api.learningSummary()),
   updateStrategy: (patch: Record<string, unknown>) =>
     D()
       ? Promise.reject(new Error('Configuration edits are disabled in DEMO mode.'))

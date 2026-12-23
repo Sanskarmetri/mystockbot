@@ -23,6 +23,7 @@ from src.analysis.report import AnalysisReport, analysis_series, analyze_symbol
 from src.config import load_config
 from src.logging_utils import get_logger
 from src.ml.education import build_how_it_works_payload
+from src.ml.learning import build_learning_summary
 from src.ml.report import build_ml_api_payload, load_ml_report
 from src.marketdata.trading_calendar import (
     bar_staleness,
@@ -437,6 +438,22 @@ def create_app() -> FastAPI:
         except Exception as e:
             raise HTTPException(
                 status_code=500, detail=f"how-it-works artifacts unavailable: {e}"
+            )
+
+    @app.get("/api/learning/summary")
+    def learning_summary() -> dict[str, Any]:
+        """Additive read-only learning dashboard payload from saved reports.
+
+        Existing routes and contracts are untouched. Missing artifacts are
+        returned per-section as ``"not generated yet"``; nothing is fetched,
+        retrained, recomputed or ordered.
+        """
+        cfg = _load_app_config()
+        try:
+            return build_learning_summary(cfg, db_path=_db_path(cfg))
+        except Exception as e:
+            raise HTTPException(
+                status_code=500, detail=f"learning summary unavailable: {e}"
             )
 
     @app.post("/api/signals/evaluate", response_model=SignalResult)

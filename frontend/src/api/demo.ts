@@ -12,6 +12,7 @@ import type {
   DailyReportResponse,
   HistoryRow,
   HowItWorksResponse,
+  LearningSummaryResponse,
   MLMetrics,
   MLViewResponse,
   MarketStatusItem,
@@ -665,6 +666,274 @@ export const demo = {
           what_happens: 'Non-overlapping horizon-spaced trades pay round-trip costs and are compared with rules, buy-and-hold and Nifty.',
         },
       ],
+    });
+  },
+  learningSummary: async (): Promise<LearningSummaryResponse> => {
+    const hiw = await demo.howItWorks();
+    const paper = await demo.paperSummary();
+    const labels: Record<string, string> = {
+      fetch: 'Fetch',
+      feature_build: 'Features',
+      training: 'Training',
+      walk_forward: 'Walk-forward',
+      evaluation: 'Evaluation',
+    };
+    const stageOrder = hiw.pipeline_profile.stage_order ?? [
+      'fetch', 'feature_build', 'walk_forward', 'training', 'evaluation',
+    ];
+    const stages: NonNullable<LearningSummaryResponse['pipeline_profile']['stages']> = {};
+    for (const key of stageOrder) {
+      const raw = hiw.pipeline_profile.stages?.[key];
+      stages[key] = {
+        key,
+        label: labels[key] ?? key,
+        status: raw?.status,
+        calls: raw?.calls,
+        wall_time_seconds: raw?.wall_time_seconds,
+        rows_in: raw?.rows_in,
+        rows_out: raw?.rows_out,
+        row_counts: raw?.row_counts ?? {},
+      };
+    }
+    const leakage = hiw.leakage_demo;
+    const leakageResults = leakage.results ?? {};
+    const honest = leakageResults.honest_walk_forward;
+    const explain = hiw.explainability;
+    const fwd = paper.frozen_forward_test;
+    const indexTrack = paper.tracks.index;
+    const picksTrack = paper.tracks.picks;
+    const frozenLabel = fwd?.status_label
+      || `frozen on ${fwd?.frozen_on ?? '2026-12-18'}, ${fwd?.days_of_live_oos ?? 3} days of live out-of-sample`;
+    const intradayByModel = {
+      logistic_regression: {
+        model: 'logistic_regression', gross_return_pct: 0.952633,
+        net_return_pct: -15.461363, cost_drag_pct: 16.413996,
+        mean_gross_return_pct: 0.952633, mean_return_pct: -15.461363,
+        mean_cost_drag_pct: 16.413996, mean_oos_accuracy: 0.526062,
+        symbols: 5, total_trades: 540,
+      },
+      random_forest: {
+        model: 'random_forest', gross_return_pct: -0.18865,
+        net_return_pct: -17.008795, cost_drag_pct: 16.820145,
+        mean_gross_return_pct: -0.18865, mean_return_pct: -17.008795,
+        mean_cost_drag_pct: 16.820145, mean_oos_accuracy: 0.516638,
+        symbols: 5, total_trades: 560,
+      },
+      gradient_boosting: {
+        model: 'gradient_boosting', gross_return_pct: -0.255683,
+        net_return_pct: -15.429235, cost_drag_pct: 15.173552,
+        mean_gross_return_pct: -0.255683, mean_return_pct: -15.429235,
+        mean_cost_drag_pct: 15.173552, mean_oos_accuracy: 0.515073,
+        symbols: 5, total_trades: 500,
+      },
+    };
+    const indexResult = {
+      key: 'index', label: indexTrack.label, symbol: indexTrack.symbol,
+      exchange: indexTrack.exchange, invested: indexTrack.invested,
+      current_value: indexTrack.current_value, return_pct: indexTrack.return_pct,
+      max_drawdown_pct: indexTrack.max_drawdown_pct,
+      months_contributed: indexTrack.months_contributed,
+    };
+    const picksResult = {
+      key: 'picks', label: picksTrack.label, symbol: picksTrack.symbol,
+      exchange: picksTrack.exchange, invested: picksTrack.invested,
+      current_value: picksTrack.current_value, return_pct: picksTrack.return_pct,
+      max_drawdown_pct: picksTrack.max_drawdown_pct,
+      months_contributed: picksTrack.months_contributed,
+    };
+    return delay({
+      available: true,
+      demo: true,
+      generated_at: '2026-12-21T12:00:00Z',
+      disclaimer:
+        'Educational analysis, not investment advice. Past performance does not predict future results.',
+      data_policy:
+        'DEMO fixture — synthetic illustrative learning dashboard values only; not real analysis or orders.',
+      what_would_change_my_mind: [
+        'A model beats all baselines after costs.',
+        'It survives multiple-testing correction.',
+        'It holds up in frozen forward data over 3–6 months.',
+      ],
+      daily_ml: {
+        available: true, status: 'ok', demo: true,
+        source: 'reports/ml_model_comparison.json',
+        generated_at: '2026-12-21T12:00:00Z',
+        takeaway:
+          'After correction, 0 of 150 tested combinations remain confirmed, while 6 raw passes is about what chance produces.',
+        chance_note: '6 raw passes is about what chance produces',
+        combinations_tested: 150, tests: 150,
+        raw_passing_count: 6, corrected_passing_count: 0,
+        raw_passing_symbols: ['LT', 'AXISBANK', 'MAXHEALTH', 'WIPRO', 'NESTLEIND', 'ONGC'],
+        corrected_passing_symbols: [],
+        withheld_after_correction: ['LT', 'AXISBANK', 'MAXHEALTH', 'WIPRO', 'NESTLEIND', 'ONGC'],
+        multiple_testing: { method: 'benjamini_hochberg', alpha: 0.05 },
+        survivorship_bias_warning:
+          "Universe is today's index constituents; historical results are optimistic.",
+        disclaimer:
+          'Educational analysis, not investment advice. Past performance does not predict future results.',
+      },
+      leakage_demo: {
+        available: true, status: 'ok', demo: true,
+        source: 'reports/leakage_demo.json',
+        generated_at: leakage.generated_at,
+        takeaway:
+          'The deliberately leaky methods inflate accuracy far above the honest walk-forward result — this is what NOT to do.',
+        what_not_to_do: true,
+        warning: leakage.warning,
+        artifact_takeaway: leakage.takeaway,
+        symbol: leakage.symbol,
+        exchange: leakage.exchange,
+        model: leakage.model,
+        honest_accuracy: honest?.accuracy ?? null,
+        inflation_summary: {
+          honest_accuracy: honest?.accuracy ?? null,
+          random_shuffle_inflation:
+            leakageResults.leak_random_shuffle?.accuracy_inflation_vs_honest ?? null,
+          future_feature_inflation:
+            leakageResults.leak_future_feature?.accuracy_inflation_vs_honest ?? null,
+        },
+        results: leakageResults,
+      },
+      intraday: {
+        available: true, status: 'ok', demo: true,
+        source: 'reports/ml_intraday_report.json',
+        generated_at: '2026-12-22T12:00:00Z',
+        takeaway:
+          'After brokerage, STT and slippage, every intraday model loses money — costs decide intraday outcomes.',
+        combinations_tested: 15,
+        symbols_requested: 5,
+        evaluated_symbols: 5,
+        by_model: intradayByModel,
+        multiple_testing: { method: 'benjamini_hochberg', alpha: 0.05 },
+        message: 'No intraday edge survived costs and multiple-testing correction.',
+        sample: {
+          symbols: 5,
+          sessions: 41,
+          sessions_per_symbol: {
+            RELIANCE: 41, HDFCBANK: 41, INFY: 41, TCS: 41, TITAN: 41,
+          },
+          symbol_names: ['RELIANCE', 'HDFCBANK', 'INFY', 'TCS', 'TITAN'],
+          bars_fetched: 14760,
+        },
+        provider: {
+          name: 'yahoo',
+          frequency: '5m',
+          provider_limit_note:
+            'Queried Yahoo chart API 2026-12-22: 5m window must be within last 60 days.',
+        },
+        disclaimer:
+          'DEMO fixture — synthetic intraday values only; educational analysis, not investment advice.',
+      },
+      pipeline_profile: {
+        available: true, status: 'ok', demo: true,
+        source: 'reports/pipeline_profile.json',
+        generated_at: hiw.pipeline_profile.generated_at,
+        takeaway:
+          'Model training takes most of the pipeline wall-clock time, not fetching or feature building.',
+        stage_order: stageOrder,
+        stages,
+        total_wall_time_seconds: hiw.pipeline_profile.total_wall_time_seconds,
+        instrumented_stages_wall_time_seconds:
+          hiw.pipeline_profile.instrumented_stages_wall_time_seconds,
+        environment: hiw.pipeline_profile.environment,
+        measurement: hiw.pipeline_profile.measurement,
+        disclaimer: hiw.pipeline_profile.disclaimer,
+      },
+      scale_benchmark: {
+        available: true, status: 'ok', demo: true,
+        source: 'reports/scale_benchmark.json',
+        generated_at: hiw.scale_benchmark.generated_at,
+        takeaway:
+          'Vectorized pandas and NumPy handle larger row counts dramatically faster than the plain Python loop.',
+        chart_scale: 'log',
+        synthetic: true,
+        warning: hiw.scale_benchmark.warning,
+        feature: hiw.scale_benchmark.feature,
+        methods: hiw.scale_benchmark.methods,
+        sizes: hiw.scale_benchmark.sizes,
+        results: (hiw.scale_benchmark.results ?? []).map((row) => ({
+          rows: row.rows,
+          output_rows: row.output_rows,
+          repeats: row.repeats,
+          timings_seconds: row.timings_seconds,
+          verified_equal: row.verified_equal,
+        })),
+      },
+      frozen_forward_test: {
+        available: true, status: 'ok', demo: true,
+        source: 'reports/ml_frozen_models.json',
+        generated_at: fwd?.frozen_at ?? '2026-12-18T12:00:00Z',
+        takeaway:
+          'The frozen models are judged only on live out-of-sample sessions after the freeze date, with the paper portfolio compared against Nifty once outcomes exist.',
+        frozen_on: fwd?.frozen_on ?? '2026-12-18',
+        frozen_at: fwd?.frozen_at ?? '2026-12-18T12:00:00Z',
+        days_of_live_oos: fwd?.days_of_live_oos ?? 3,
+        status_label: frozenLabel,
+        evaluation_status: fwd?.status ?? 'ok',
+        evaluation_rule: fwd?.evaluation_rule,
+        horizon_days: fwd?.horizon_days ?? 10,
+        transaction_cost_pct: fwd?.transaction_cost_pct ?? 0.2,
+        models_frozen: fwd?.models_frozen ?? 3,
+        artifact_sha256: 'DEMO-fixture-not-a-real-artifact-hash',
+        summary: fwd?.summary,
+        evaluated_symbols: fwd?.evaluated_symbols ?? [],
+        awaiting_symbols: fwd?.awaiting_symbols ?? [],
+        paper: {
+          available: true, status: 'ok',
+          as_of_date: paper.as_of_date,
+          leader: paper.leader,
+          index_ahead: paper.index_ahead,
+          summary_line: paper.summary_line,
+          monthly_contribution: paper.monthly_contribution,
+          benchmark_symbol: paper.config.index_symbol,
+          benchmark: indexResult,
+          picks: picksResult,
+          tracks: { index: indexResult, picks: picksResult },
+          benchmark_return_pct: indexResult.return_pct,
+          picks_return_pct: picksResult.return_pct,
+        },
+        disclaimer:
+          'Educational analysis, not investment advice. Past performance does not predict future results.',
+      },
+      limits: {
+        available: true, status: 'ok', demo: true,
+        takeaway:
+          "Today's constituents, a short intraday sample and an unofficial Yahoo feed mean these results are optimistic and provisional.",
+        survivorship_bias_warning:
+          "Universe is today's index constituents; historical results are optimistic.",
+        survivorship_warning:
+          "Universe is today's index constituents; historical results are optimistic.",
+        intraday_sessions: 41,
+        intraday_symbols: 5,
+        small_intraday_sample: {
+          available: true, status: 'ok', demo: true,
+          sessions: 41, symbols: 5,
+          sessions_per_symbol: {
+            RELIANCE: 41, HDFCBANK: 41, INFY: 41, TCS: 41, TITAN: 41,
+          },
+          symbol_names: ['RELIANCE', 'HDFCBANK', 'INFY', 'TCS', 'TITAN'],
+          bars_fetched: 14760,
+          takeaway:
+            'Small intraday sample: 5 symbols and 41 sessions per symbol — too short to conclude an intraday edge.',
+        },
+        yahoo_source: {
+          available: true, status: 'ok', demo: true,
+          name: 'yahoo', unofficial: true,
+          limit_note:
+            'Queried Yahoo chart API 2026-12-22: 5m window must be within last 60 days.',
+          note:
+            'Yahoo is an unofficial data source; bars can be delayed, limited, incomplete or revised.',
+        },
+        explainability: {
+          available: true, status: 'ok', demo: true,
+          symbol: explain.symbol,
+          chosen_model: explain.chosen_model ?? explain.best_model,
+          importance_is_not_causation: explain.importance_is_not_causation,
+          takeaway:
+            'Feature importance describes this fitted model on one held-out fold and is not causation.',
+        },
+      },
+      explainability: explain,
     });
   },
 };

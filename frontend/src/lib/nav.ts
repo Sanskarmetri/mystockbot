@@ -16,6 +16,7 @@ export const ROUTES: RouteDef[] = [
   { path: '/strategy', label: 'Strategy', icon: 'sliders', blurb: 'Rules & limits' },
   { path: '/history', label: 'Signal History', icon: 'clock', blurb: 'Past evaluations' },
   { path: '/how-it-works', label: 'How it works', icon: 'book', blurb: 'Pipeline guide' },
+  { path: '/learning', label: 'Learning', icon: 'book', blurb: 'Learning dashboard' },
   { path: '/settings', label: 'Settings', icon: 'gear', blurb: 'Configuration' },
 ];
 

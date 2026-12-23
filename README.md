@@ -1193,11 +1193,25 @@ The intraday profile also records metadata (`frequency=5m`, requested/evaluated
 symbols, target horizon, effective gap, family test count) and measured memory
 per stage; exact machine timings remain engineering diagnostics.
 
+## Learning dashboard
+
+Open **Learning** in the sidebar or visit `/learning` (served by the additive
+`GET /api/learning/summary` endpoint). It is an artifact-only, read-only view
+built from the saved daily ML report, leakage demo, intraday report, pipeline
+profile, scale benchmark, explainability artifact, frozen-model metadata and
+existing paper summary. It shows, in order: daily ML raw vs corrected passes,
+the leakage demo, intraday gross vs net after cost drag, stage timings, the
+log-scale benchmark, frozen forward-test status vs the Nifty benchmark (or
+`not generated yet`), and limits. No data is refetched, models are not
+retrained, metrics are not recomputed, and no orders are placed. It always
+displays: *Educational analysis, not investment advice. Past performance does
+not predict future results.*
+
 ## Tests
 
 ```bash
 source .venv/bin/activate
-pytest -q          # 226 tests currently pass
+pytest -q          # 230 tests currently pass
 python -m py_compile app.py src/*.py src/marketdata/*.py src/analysis/*.py src/strategy/*.py src/api/*.py src/paper/*.py src/ml/*.py tests/*.py
 ```
 
@@ -1231,6 +1245,15 @@ Frontend vitest `src/lib/howItWorks.test.tsx` (3 tests) covers demo flag/section
 coverage, server-rendered profile/explainability/leakage warning/benchmark/guide,
 and honest missing-artifact fallbacks; nav/routes tests include `/how-it-works`.
 
+Learning dashboard tests (`tests/test_ml_learning.py`, 4 tests, offline): full
+artifact aggregation via `GET /api/learning/summary`, per-section
+`not generated yet` when artifacts are missing (without creating a DB), and
+verbatim copying of committed artifact marker values without raw recomputation.
+Frontend vitest `src/lib/learningDashboard.test.tsx` (6 tests) covers demo
+flagging, all sections in exact order with required callouts/disclaimer,
+per-section empty states, partial missing data, loading skeleton, and retryable
+error state; nav/routes tests include `/learning`.
+
 Backend API tests (`tests/test_api.py`, TestClient, isolated tmp config+DB):
 health/watchlist CRUD/market status/bars/analysis/series/evaluate/record-dedupe/
 history/config-strategy display + validated updates + HTTP error codes.
@@ -1239,7 +1262,7 @@ Frontend (`frontend/`):
 
 ```bash
 npm install
-npm test        # vitest: 48 tests pass (9 files) — includes 6 ML + 9 paper + 3 How-it-works tests
+npm test        # vitest: 55 tests pass (10 files) — includes 6 ML + 6 learning + 9 paper + 3 How-it-works tests
 npm run build   # tsc + production bundle
 ```
 

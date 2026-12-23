@@ -748,6 +748,213 @@ export interface LearningStage {
   what_happens: string;
 }
 
+/* ---------- Learning dashboard (additive, artifact-only) ---------- */
+export interface LearningSectionBase {
+  available: boolean;
+  status: string;
+  message?: string | null;
+  demo?: boolean;
+  source?: string;
+  generated_at?: string | null;
+  takeaway?: string;
+  disclaimer?: string | null;
+}
+
+export interface LearningDailyML extends LearningSectionBase {
+  chance_note?: string;
+  combinations_tested?: number | null;
+  tests?: number | null;
+  raw_passing_count?: number | null;
+  corrected_passing_count?: number | null;
+  raw_passing_symbols?: string[];
+  corrected_passing_symbols?: string[];
+  withheld_after_correction?: string[];
+  multiple_testing?: Record<string, unknown>;
+  survivorship_bias_warning?: string | null;
+}
+
+export interface LearningLeakageDemo extends LearningSectionBase {
+  what_not_to_do?: boolean;
+  warning?: string | null;
+  artifact_takeaway?: string | null;
+  symbol?: string | null;
+  exchange?: string | null;
+  model?: string | null;
+  honest_accuracy?: number | null;
+  inflation_summary?: {
+    honest_accuracy?: number | null;
+    random_shuffle_inflation?: number | null;
+    future_feature_inflation?: number | null;
+  };
+  results?: Record<string, LeakageDemoResult>;
+}
+
+export interface LearningIntradayModel {
+  model: string;
+  gross_return_pct?: number | null;
+  net_return_pct?: number | null;
+  cost_drag_pct?: number | null;
+  mean_gross_return_pct?: number | null;
+  mean_return_pct?: number | null;
+  mean_cost_drag_pct?: number | null;
+  mean_oos_accuracy?: number | null;
+  symbols?: number | null;
+  total_trades?: number | null;
+  total_turnover_inr?: number | null;
+  mean_effective_sample_size?: number | null;
+}
+
+export interface LearningIntradaySample {
+  symbols?: number | null;
+  sessions?: number | Record<string, number> | null;
+  sessions_per_symbol?: Record<string, number>;
+  symbol_names?: string[];
+  bars_fetched?: number | null;
+}
+
+export interface LearningIntraday extends LearningSectionBase {
+  combinations_tested?: number | null;
+  symbols_requested?: number | null;
+  evaluated_symbols?: number | null;
+  by_model?: Record<string, LearningIntradayModel>;
+  multiple_testing?: Record<string, unknown>;
+  sample?: LearningIntradaySample;
+  provider?: Record<string, unknown>;
+}
+
+export interface LearningTimingStage {
+  key: string;
+  label?: string;
+  status?: string;
+  calls?: number | null;
+  wall_time_seconds?: number | null;
+  rows_in?: number | null;
+  rows_out?: number | null;
+  row_counts?: Record<string, number>;
+  memory?: Record<string, number | null>;
+  operations?: Record<string, unknown>;
+}
+
+export interface LearningProfile extends LearningSectionBase {
+  stage_order?: string[];
+  stages?: Record<string, LearningTimingStage>;
+  total_wall_time_seconds?: number | null;
+  instrumented_stages_wall_time_seconds?: number | null;
+  environment?: Record<string, string | number | null>;
+  measurement?: Record<string, string>;
+}
+
+export interface LearningScaleRow {
+  rows: number;
+  output_rows?: number | null;
+  repeats?: number | null;
+  timings_seconds?: Record<string, number | null>;
+  rows_per_second?: Record<string, number | null>;
+  verified_equal?: boolean;
+}
+
+export interface LearningScaleBenchmark extends LearningSectionBase {
+  chart_scale?: string;
+  synthetic?: boolean;
+  warning?: string | null;
+  feature?: Record<string, unknown>;
+  methods?: Record<string, string>;
+  sizes?: number[];
+  results?: LearningScaleRow[];
+}
+
+export interface LearningFrozenPaperTrack {
+  key?: string;
+  label?: string | null;
+  symbol?: string | null;
+  exchange?: string | null;
+  invested?: number | null;
+  current_value?: number | null;
+  return_pct?: number | null;
+  max_drawdown_pct?: number | null;
+  months_contributed?: number | null;
+}
+
+export interface LearningFrozenPaper {
+  available: boolean;
+  status: string;
+  message?: string | null;
+  detail?: string | null;
+  paper_status?: string | null;
+  as_of_date?: string | null;
+  leader?: string | null;
+  index_ahead?: boolean;
+  summary_line?: string | null;
+  monthly_contribution?: number | null;
+  benchmark_symbol?: string | null;
+  benchmark?: LearningFrozenPaperTrack;
+  picks?: LearningFrozenPaperTrack;
+  tracks?: { index?: LearningFrozenPaperTrack; picks?: LearningFrozenPaperTrack };
+  benchmark_return_pct?: number | null;
+  picks_return_pct?: number | null;
+}
+
+export interface LearningFrozenForward extends LearningSectionBase {
+  frozen_on?: string | null;
+  frozen_at?: string | null;
+  days_of_live_oos?: number;
+  status_label?: string | null;
+  evaluation_status?: string;
+  evaluation_rule?: string | null;
+  horizon_days?: number | null;
+  transaction_cost_pct?: number | null;
+  models_frozen?: number | null;
+  artifact_sha256?: string | null;
+  summary?: Record<string, number | null> | null;
+  evaluated_symbols?: FrozenForwardSymbolStats[];
+  awaiting_symbols?: Array<{ symbol: string; exchange?: string; reason?: string }>;
+  paper?: LearningFrozenPaper;
+}
+
+export interface LearningLimits extends LearningSectionBase {
+  survivorship_bias_warning?: string | null;
+  survivorship_warning?: string | null;
+  intraday_sessions?: number | null;
+  intraday_symbols?: number | null;
+  small_intraday_sample?: LearningSectionBase & {
+    sessions?: number | Record<string, number> | null;
+    symbols?: number | null;
+    sessions_per_symbol?: Record<string, number>;
+    symbol_names?: string[];
+    bars_fetched?: number | null;
+  };
+  yahoo_source?: LearningSectionBase & {
+    name?: string;
+    unofficial?: boolean;
+    limit_note?: string | null;
+    note?: string;
+  };
+  explainability?: LearningSectionBase & {
+    symbol?: string | null;
+    chosen_model?: string | null;
+    importance_is_not_causation?: string | null;
+  };
+}
+
+export interface LearningSummaryResponse {
+  available: boolean;
+  demo?: boolean;
+  generated_at?: string;
+  disclaimer: string;
+  data_policy?: string;
+  what_would_change_my_mind?: string[];
+  daily_ml: LearningDailyML;
+  leakage_demo: LearningLeakageDemo;
+  intraday: LearningIntraday;
+  pipeline_profile: LearningProfile;
+  where_time_goes?: LearningProfile;
+  scale_benchmark: LearningScaleBenchmark;
+  frozen_forward_test: LearningFrozenForward;
+  limits: LearningLimits;
+  explainability?: MLExplainability;
+  sections?: Record<string, unknown>;
+}
+
 export interface HowItWorksResponse {
   available: boolean;
   demo?: boolean;

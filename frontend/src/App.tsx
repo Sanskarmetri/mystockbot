@@ -12,6 +12,7 @@ import { Strategy } from './pages/Strategy';
 import { History } from './pages/History';
 import { Settings } from './pages/Settings';
 import { HowItWorks } from './pages/HowItWorks';
+import { LearningDashboard } from './pages/LearningDashboard';
 import { isDemo } from './api/source';
 
 /** Route table — exported separately so tests can render every route. */
@@ -26,6 +27,7 @@ export function AppRoutes() {
       <Route path="/strategy" element={<Strategy />} />
       <Route path="/history" element={<History />} />
       <Route path="/how-it-works" element={<HowItWorks />} />
+      <Route path="/learning" element={<LearningDashboard />} />
       <Route path="/settings" element={<Settings />} />
       <Route path="*" element={<Dashboard />} />
     </Routes>
@@ -38,7 +40,10 @@ function MobileNav() {
       aria-label="Primary"
       className="fixed inset-x-0 bottom-0 z-20 border-t border-white/[0.06] bg-ink-950/90 backdrop-blur-xl lg:hidden"
     >
-      <div className="grid grid-cols-9">
+      <div
+        className="grid"
+        style={{ gridTemplateColumns: `repeat(${ROUTES.length}, minmax(0, 1fr))` }}
+      >
         {ROUTES.map((r) => {
           const Cmp = Icon[r.icon as IconName] ?? Icon.grid;
           return (
