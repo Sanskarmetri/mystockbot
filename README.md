@@ -1207,6 +1207,25 @@ retrained, metrics are not recomputed, and no orders are placed. It always
 displays: *Educational analysis, not investment advice. Past performance does
 not predict future results.*
 
+The `/learning` view also has a scoped neumorphism + Gen-Z "receipts only"
+look: raised/inset shadow panels, glossy gradient progress bars, a payload-derived
+vibe check and playful micro-interactions, all isolated under `.learning-vibe`
+in `frontend/src/index.css` so every other page keeps the existing terminal UI.
+
+It includes a free, browser-local **Learning Assistant** chat panel rendered
+only on `/learning` (`frontend/src/components/LearningAssistant.tsx` and
+`frontend/src/lib/learningAssistant.ts`). It is deterministic and grounded only
+in the loaded `LearningSummaryResponse` payload: no `fetch`, external AI API,
+API key, paid service, rate-limited dependency or new npm package, and no
+order/trade actions. It answers questions about daily ML correction, the
+leakage demo, intraday costs, stage timings, the synthetic scale benchmark,
+frozen forward/paper results, limits, the decision rule, demo status and the
+disclaimer. Unsupported questions get an explicit fallback instead of a guess;
+missing sections answer with `not generated yet`; investment/trade requests are
+declined with the exact disclaimer. The panel is labeled *local ·
+data-grounded · zero paid APIs*, and demo payloads prefix replies with
+`DEMO fixture — synthetic values only, not real results.`.
+
 ## Tests
 
 ```bash
@@ -1253,6 +1272,12 @@ Frontend vitest `src/lib/learningDashboard.test.tsx` (6 tests) covers demo
 flagging, all sections in exact order with required callouts/disclaimer,
 per-section empty states, partial missing data, loading skeleton, and retryable
 error state; nav/routes tests include `/learning`.
+`src/lib/learningAssistant.test.ts` (14 tests) covers payload-grounded answers
+for every dashboard section, demo labeling, disclaimer/advice refusal, honest
+fallbacks for unsupported questions, starter/follow-up prompt routing, missing
+artifact honesty, and the vibe-check values. `src/lib/learningAssistantUi.test.tsx`
+(4 tests) covers SSR markup for the vibe check and local chat, starter prompts,
+missing-data rendering, and style/chat isolation away from other routes.
 
 Backend API tests (`tests/test_api.py`, TestClient, isolated tmp config+DB):
 health/watchlist CRUD/market status/bars/analysis/series/evaluate/record-dedupe/
@@ -1262,7 +1287,7 @@ Frontend (`frontend/`):
 
 ```bash
 npm install
-npm test        # vitest: 55 tests pass (10 files) — includes 6 ML + 6 learning + 9 paper + 3 How-it-works tests
+npm test        # vitest: 73 tests pass (12 files) — includes 6 ML + 6 learning dashboard + 14 assistant + 4 assistant UI + 9 paper + 3 How-it-works tests
 npm run build   # tsc + production bundle
 ```
 

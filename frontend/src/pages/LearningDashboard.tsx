@@ -27,6 +27,7 @@ import {
 } from '../components/ui';
 import { Icon } from '../components/icons';
 import { ChartLegend } from '../components/charts';
+import { LearningChat, LearningVibeCheck } from '../components/LearningAssistant';
 
 export const LEARNING_DISCLAIMER =
   'Educational analysis, not investment advice. Past performance does not predict future results.';
@@ -142,7 +143,7 @@ function BarRow({
         <span className="text-mist-300">{label}</span>
         <span className="tabular-nums font-medium text-mist-100">{display}</span>
       </div>
-      <div className="mt-1.5 h-2.5 w-full overflow-hidden rounded-full bg-white/[0.06]">
+      <div className="mt-1.5 h-2.5 w-full overflow-hidden rounded-full bg-white/[0.06] neu-track">
         <div className={`h-full rounded-full ${colors[tone]}`} style={{ width: `${width}%` }} />
       </div>
     </div>
@@ -259,7 +260,7 @@ function LeakageSection({ section }: { section: LearningLeakageDemo }) {
                     <p className={`figure mt-4 text-3xl font-semibold ${honest ? 'text-profit-300' : 'text-loss-300'}`}>
                       {fmtPct(acc)}
                     </p>
-                    <div className="mt-2 h-2.5 w-full overflow-hidden rounded-full bg-white/[0.06]">
+                    <div className="mt-2 h-2.5 w-full overflow-hidden rounded-full bg-white/[0.06] neu-track">
                       <div
                         className={`h-full rounded-full ${honest ? 'bg-profit-400' : 'bg-loss-400'}`}
                         style={{ width: `${width}%` }}
@@ -425,7 +426,7 @@ function TimeSection({ section }: { section: LearningProfile }) {
                             {fmtSeconds(value)}
                           </span>
                         </div>
-                        <div className="mt-1.5 h-2.5 w-full overflow-hidden rounded-full bg-white/[0.06]">
+                        <div className="mt-1.5 h-2.5 w-full overflow-hidden rounded-full bg-white/[0.06] neu-track">
                           <div
                             className={`h-full rounded-full ${stage.key === 'training' ? 'bg-iris-400' : 'bg-pulse-400/75'}`}
                             style={{ width: `${width}%` }}
@@ -540,7 +541,7 @@ function ScaleSection({ section }: { section: LearningScaleBenchmark }) {
                               </span>
                               <span className="tabular-nums text-mist-200">{fmtSeconds(timing)}</span>
                             </div>
-                            <div className="mt-1 h-2 w-full overflow-hidden rounded-full bg-white/[0.06]">
+                            <div className="mt-1 h-2 w-full overflow-hidden rounded-full bg-white/[0.06] neu-track">
                               <div
                                 className={`h-full rounded-full ${colors[method] || 'bg-iris-400'}`}
                                 style={{ width: `${logWidth(timing)}%` }}
@@ -784,7 +785,7 @@ function ChangeMindBox({ items }: { items?: string[] }) {
   const list = items && items.length ? items : DEFAULT_CHANGE_MIND;
   return (
     <div
-      className="panel border-iris-400/30 bg-iris-400/[0.05] p-5"
+      className="panel change-mind-box border-iris-400/30 bg-iris-400/[0.05] p-5"
       data-testid="change-my-mind"
     >
       <p className="eyebrow">Decision rule</p>
@@ -810,11 +811,18 @@ export function LearningDashboardBody({ payload }: { payload: LearningSummaryRes
   return (
     <div className="flex flex-col gap-7" data-testid="learning-dashboard-body">
       {payload.demo && (
-        <div className="rounded-xl border border-fuchsia-400/35 bg-fuchsia-500/[0.08] px-4 py-3 text-sm text-fuchsia-100" role="note">
+        <div className="genz-demo-banner rounded-xl border border-fuchsia-400/35 bg-fuchsia-500/[0.08] px-4 py-3 text-sm text-fuchsia-100" role="note">
           <span className="font-bold tracking-wide">DEMO MODE</span> — every value below is a flagged synthetic fixture, not real analysis or market results.
         </div>
       )}
-      <DataNote>{LEARNING_DISCLAIMER}</DataNote>
+      <div className="genz-note">
+        <DataNote>{LEARNING_DISCLAIMER}</DataNote>
+      </div>
+
+      <div className="grid gap-5 xl:grid-cols-[minmax(0,0.88fr)_minmax(0,1.12fr)]" data-testid="learning-hero">
+        <LearningVibeCheck payload={payload} />
+        <LearningChat payload={payload} />
+      </div>
 
       <DailyMLSection section={payload.daily_ml} />
       <LeakageSection section={payload.leakage_demo} />
@@ -825,7 +833,11 @@ export function LearningDashboardBody({ payload }: { payload: LearningSummaryRes
       <LimitsSection section={payload.limits} explainability={payload.explainability} />
 
       <ChangeMindBox items={payload.what_would_change_my_mind} />
-      {payload.data_policy && <DataNote>{payload.data_policy}</DataNote>}
+      {payload.data_policy && (
+        <div className="genz-note">
+          <DataNote>{payload.data_policy}</DataNote>
+        </div>
+      )}
     </div>
   );
 }
@@ -843,13 +855,13 @@ export function LearningDashboardView({
   retry: () => void;
 }) {
   return (
-    <div className="flex flex-col gap-7">
+    <div className="learning-vibe flex flex-col gap-7">
       <PageHeader
-        eyebrow="Learning dashboard"
+        eyebrow="Learning dashboard ✦ receipts only"
         title="Learning dashboard"
-        lede="A plain-language, artifact-only view of the ML research: what passed, what leaked, what costs do, where time goes, and what is still frozen."
+        lede="The plain-language, artifact-only recap of the saved ML research: what passed, what leaked, what costs did, where the time went, and what is still frozen. Zero cap, zero live refetch, zero orders."
         actions={
-          <Button variant="ghost" onClick={retry} aria-label="Refresh learning dashboard">
+          <Button variant="ghost" className="neu-btn" onClick={retry} aria-label="Refresh learning dashboard">
             <Icon.refresh /> Refresh
           </Button>
         }
